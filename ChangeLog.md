@@ -134,11 +134,15 @@ correcting Polkit authorization, and preserving Slackware configuration.
   and snapshot deduplication testing. Gettext regeneration changed only
   the creation timestamp and source references; refresh the template.
   SlackBuild syntax and the expected 0.3.3 package name were verified.
-- Pending release validation: Plasma session lifecycle, live XKB variants
-  and options, actual Polkit authentication with the corrected installed
-  policy, and Slackware package build and upgrade on a test system.
-  Live Plasma AccountsService observation was unavailable in the latest
-  test session.
+- SlackBuild release compilation and isolated core regression tests
+  passed (5/5), producing localed-0.3.3-x86_64-1rdlnx.txz with the default
+  backend. The build log confirms the D-Bus service, Polkit policy and
+  rule, translations and manual pages were staged. The optional external
+  sbopkglint utility was unavailable in that recorded build.
+- Live Plasma AccountsService observation was unavailable in the recorded
+  test session. Separate detailed results for Plasma session lifecycle,
+  live XKB variants/options, installed-policy authentication and package
+  upgrade were not captured in the release test logs.
 
 ### Upgrade notes
 - Upgrade localed and localectl together. The vendor Polkit rule is retained
