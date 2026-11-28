@@ -107,6 +107,28 @@ if get_option('desktop-backend') == 'plasma6'
   )
 endif
 
+# Verify stdout protocol isolation for both desktop helper configurations.
+if get_option('desktop-backend') != 'none'
+  helper_protocol_stub = executable(
+    'test-helper-protocol-stub',
+    ['test-helper-protocol-stub.c', '../src/backends/input-sources-helper.c'],
+    dependencies : [glib_dep, gio_dep],
+    include_directories : [config_h_inc, include_directories('../src/backends')],
+  )
+  helper_test_python = import('python').find_installation()
+  test('input-sources helper stdout protocol', helper_test_python,
+    args : [files('test-helper-protocol.py'), 'protocol', helper_protocol_stub],
+  )
+  if get_option('desktop-backend') == 'gnome'
+    schema_compiler = find_program('glib-compile-schemas')
+    test('GNOME helper configured MRU selection', helper_test_python,
+      args : [files('test-helper-protocol.py'), 'gnome',
+              input_sources_helper, schema_compiler.full_path()],
+      timeout : 60,
+    )
+  endif
+endif
+
 # Meson already requires Python; use its standard library to verify the
 # actual configured installation manifest and shipped Polkit defaults.
 polkit_test_python = import('python').find_installation()

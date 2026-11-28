@@ -9,14 +9,34 @@
  * emits a single GVariant tuple per settings update on stdout:
  *   (as layouts, as variants, as options, s active_layout, s active_variant)
  *
- * GNOME's mru-sources ordering is authoritative for the selected source.
- * The first XKB entry is the active layout; current is not reliably updated
- * by all GNOME Shell input-source switching paths.
+ * GNOME's mru-sources records recent sources but can retain removed entries.
+ * Select the first still-configured XKB source. The legacy current index
+ * is not reliably updated by GNOME Shell.
  */
 
 #include <gio/gio.h>
 #include <stdio.h>
 #include <glib.h>
+
+#include "gnome-input-sources-helper.h"
+#include "input-sources-protocol.h"
+
+static gboolean
+source_is_configured(GVariant *sources, const gchar *candidate)
+{
+  GVariantIter iter;
+  const gchar *type;
+  const gchar *id;
+
+  g_variant_iter_init(&iter, sources);
+  while (g_variant_iter_next(&iter, "(&s&s)", &type, &id))
+  {
+    /* Match the full identifier, including any +variant suffix. */
+    if (g_str_equal(type, "xkb") && g_str_equal(id, candidate))
+      return TRUE;
+  }
+  return FALSE;
+}
 
 static void
 emit_settings(GSettings *settings)
@@ -46,8 +66,6 @@ emit_settings(GSettings *settings)
     gchar *layout = NULL;
     gchar *variant = NULL;
 
-    /* current indexes the complete sources array, including non-XKB
-     * sources. Keep that index separate from the filtered XKB arrays. */
     if (g_strcmp0(type, "xkb") == 0)
     {
       parts = g_strsplit(id, "+", 2);
@@ -61,12 +79,12 @@ emit_settings(GSettings *settings)
 
   }
 
-  /* mru-sources is ordered most-recently-used first. Select its first XKB
-   * entry, while keeping the complete configured sources list above. */
+  /* Ignore stale MRU entries and non-XKB sources. Do not guess an active
+   * layout when none of the configured XKB sources occurs in the MRU. */
   g_variant_iter_init(&iter, mru_sources);
   while (g_variant_iter_next(&iter, "(&s&s)", &type, &id))
   {
-    if (g_strcmp0(type, "xkb") == 0)
+    if (g_str_equal(type, "xkb") && source_is_configured(sources, id))
     {
       gchar **parts = g_strsplit(id, "+", 2);
       g_free(active_layout);
@@ -101,8 +119,7 @@ emit_settings(GSettings *settings)
                            active_variant));
   printed = g_variant_print(snapshot, TRUE);
 
-  g_print("%s\n", printed);
-  fflush(stdout);
+  rcl_input_sources_write_snapshot(printed);
 
   g_free(printed);
   g_variant_unref(snapshot);

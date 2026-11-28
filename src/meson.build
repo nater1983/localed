@@ -46,7 +46,7 @@ elif get_option('desktop-backend') == 'plasma6'
   )
 endif
 
-executable(
+input_sources_helper = executable(
   'localed-input-sources-helper',
   input_sources_helper_sources,
   dependencies      : [glib_dep, gio_dep],

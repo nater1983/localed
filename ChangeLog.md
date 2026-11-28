@@ -39,7 +39,17 @@ correcting Polkit authorization, and preserving Slackware configuration.
   internal locale setter and account-group authorization bypass. Keep
   Polkit rules and the configured privileged-group option.
 
+- Reserve the shared helper's stdout pipe for serialized snapshots and
+  redirect ordinary stdout diagnostics to stderr, including inherited
+  GLib debug output, for both desktop backends.
+- Ignore removed GNOME MRU entries by matching the complete XKB source
+  identifier, including variants, against configured sources; report an
+  unknown active layout when no configured MRU source matches.
+
 ### Tests
+- Add helper stdout isolation tests and GNOME MRU regression cases for
+  removed layouts, variants, empty lists and non-XKB sources. New test
+  results pending.
 - Remove obsolete Plasma locale-parser tests; retain keyboard snapshot,
   layout signature and lifecycle coverage. Slackware regression suite: 5/5
   passed after Phase 1; live Plasma validation pending.
@@ -70,8 +80,13 @@ correcting Polkit authorization, and preserving Slackware configuration.
 - Complete the Slackware debug sanitizer matrix at 67b222c with
   AddressSanitizer, leak detection and UndefinedBehaviorSanitizer enabled:
   backend none 5/5, GNOME 6/6 and Plasma 6 6/6 (17/17 total).
-- Pending release validation: live GNOME and Plasma desktop behavior,
-  actual Polkit authentication and Slackware package upgrade.
+- Live GNOME Wayland testing observed AccountsService language changes,
+  addition and activation of Chinese XKB, and removal of Chinese and
+  Spanish while reported system defaults stayed unchanged. Discovered
+  stale MRU entries and debug-output contamination; fixes require retest.
+- Pending release validation: filesystem integrity comparison, GNOME
+  relogin persistence and helper retest, Plasma desktop behavior, actual
+  Polkit authentication, Slackware package upgrade and updated sanitizer matrix.
 
 ### Upgrade notes
 - Upgrade localed and localectl together. The vendor Polkit rule is retained

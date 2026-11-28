@@ -18,6 +18,7 @@
 #include <stdio.h>
 
 #include "plasma6-input-sources-helper.h"
+#include "input-sources-protocol.h"
 
 #define KDE_KEYBOARD_NAME       "org.kde.keyboard"
 #define KDE_KEYBOARD_PATH       "/Layouts"
@@ -238,8 +239,7 @@ emit_snapshot(Plasma6Helper *helper)
                                                active_layout,
                                                active_variant));
   printed = g_variant_print(snapshot, TRUE);
-  g_print("%s\n", printed);
-  fflush(stdout);
+  rcl_input_sources_write_snapshot(printed);
 
 out:
   g_free(printed);
