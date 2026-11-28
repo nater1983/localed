@@ -134,8 +134,8 @@ from the source directory on a development system with sanitizer support.
 ```
 
 For a normal regression build, omit `-Db_sanitize=address,undefined`.
-The expected suite counts are five with no desktop backend and six
-with either GNOME or Plasma 6. Temporary test directories retain the
+The expected suite counts are five with no desktop backend, eight with
+GNOME, and seven with Plasma 6. Temporary test directories retain the
 logs for inspection. Never install a test build on the host.
 
 The SlackBuild runs tests using isolated paths and builds the production
