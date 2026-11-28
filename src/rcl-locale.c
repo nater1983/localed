@@ -36,6 +36,7 @@
 #include "rcl-file-utils.h"
 #include "rcl-file-transaction.h"
 #include "rcl-xkb-config.h"
+#include "rcl-xkb-validation.h"
 
 #ifdef RCL_LOCALE_TESTING
 /*
@@ -1375,10 +1376,13 @@ do_set_vconsole_keyboard( RclLocaleDaemon *daemon,
 
   if( convert && keymap[0] != '\0' )
   {
-    gchar *x11_layout = NULL, *x11_variant = NULL;
-    if( rcl_keymap_to_x11( keymap, &x11_layout, &x11_variant ) )
+    g_autofree gchar *x11_layout = NULL;
+    g_autofree gchar *x11_variant = NULL;
+    RclLocaleDaemonPrivate *priv = daemon->priv;
+    if( rcl_keymap_to_x11( keymap, &x11_layout, &x11_variant ) &&
+        rcl_xkb_validate(x11_layout, priv->x11_model, x11_variant,
+                         priv->x11_options, NULL) )
     {
-      RclLocaleDaemonPrivate *priv = daemon->priv;
       if( !rcl_write_vconsole_x11_files( keymap, keymap_toggle,
                                          x11_layout, priv->x11_model,
                                          x11_variant, priv->x11_options,
@@ -1387,16 +1391,12 @@ do_set_vconsole_keyboard( RclLocaleDaemon *daemon,
         rcl_daemon_sync_dbus_properties( daemon );
         g_dbus_method_invocation_return_gerror( invocation, error );
         g_clear_error( &error );
-        g_free( x11_layout );
-        g_free( x11_variant );
         return;
       }
-      g_free( x11_layout );
-      g_free( x11_variant );
     }
     else
     {
-      g_debug( "convert: no built-in X11 mapping for keymap '%s'", keymap );
+      g_debug( "convert: no compilable X11 mapping for keymap '%s'", keymap );
       if( !rcl_write_vconsole_files( keymap, keymap_toggle, &error ) )
       {
         rcl_daemon_sync_dbus_properties( daemon );
@@ -1418,18 +1418,6 @@ do_set_vconsole_keyboard( RclLocaleDaemon *daemon,
   g_dbus_method_invocation_return_value( invocation, NULL );
 }
 
-static gboolean
-rcl_x11_keyboard_values_are_valid( const gchar *layout,
-                                   const gchar *model,
-                                   const gchar *variant,
-                                   const gchar *options )
-{
-  return rcl_xkb_value_is_valid( RCL_XKB_VALUE_LAYOUT, layout ) &&
-         rcl_xkb_value_is_valid( RCL_XKB_VALUE_MODEL, model ) &&
-         rcl_xkb_value_is_valid( RCL_XKB_VALUE_VARIANT, variant ) &&
-         rcl_xkb_value_is_valid( RCL_XKB_VALUE_OPTIONS, options );
-}
-
 static void
 do_set_x11_keyboard( RclLocaleDaemon *daemon,
                      const gchar *layout, const gchar *model,
@@ -1439,11 +1427,10 @@ do_set_x11_keyboard( RclLocaleDaemon *daemon,
 {
   GError *error = NULL;
 
-  if( !rcl_x11_keyboard_values_are_valid( layout, model, variant, options ) )
+  if (!rcl_xkb_validate(layout, model, variant, options, &error))
   {
-    g_dbus_method_invocation_return_error( invocation,
-      G_DBUS_ERROR, G_DBUS_ERROR_INVALID_ARGS,
-      "Invalid X11 keyboard configuration value" );
+    g_dbus_method_invocation_return_gerror(invocation, error);
+    g_clear_error(&error);
     return;
   }
 
@@ -2251,11 +2238,10 @@ handle_method_call( GDBusConnection       *connection,
      * Reject malformed values before contacting PolicyKit.  The operation
      * handler repeats this validation after authorization as defense in depth.
      */
-    if( !rcl_x11_keyboard_values_are_valid( layout, model, variant, options ) )
+    g_autoptr(GError) error = NULL;
+    if (!rcl_xkb_validate(layout, model, variant, options, &error))
     {
-      g_dbus_method_invocation_return_error( invocation,
-        G_DBUS_ERROR, G_DBUS_ERROR_INVALID_ARGS,
-        "Invalid X11 keyboard configuration value" );
+      g_dbus_method_invocation_return_gerror(invocation, error);
       return;
     }
 

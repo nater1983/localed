@@ -230,3 +230,11 @@ msgstr ""
 #, c-format
 msgid "Keymap %s is not installed"
 msgstr ""
+
+#: src/rcl-xkb-validation.c
+msgid "Cannot create XKB validation context"
+msgstr ""
+
+#: src/rcl-xkb-validation.c
+msgid "Specified XKB keymap cannot be compiled"
+msgstr ""

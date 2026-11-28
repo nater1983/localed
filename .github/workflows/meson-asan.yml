@@ -23,6 +23,8 @@ jobs:
             gettext \
             libglib2.0-dev \
             libpolkit-gobject-1-dev \
+            libxkbcommon-dev \
+            xkb-data \
             meson \
             ninja-build \
             pkg-config \

@@ -162,7 +162,7 @@ is non-empty, a matching X11 layout is derived from the built-in
 conversion table and written to the Xorg keyboard config file. The
 conversion is best-effort; if no mapping exists for
 .IR keymap ,
-the X11 file is left unmodified. Requires the
+or if the derived XKB keymap cannot be compiled, the X11 file is left unmodified. Requires the
 .B org.freedesktop.locale1.set-keyboard
 PolKit action.
 .TP
@@ -173,7 +173,9 @@ keyboard stanza (XkbLayout, XkbModel, XkbVariant, XkbOptions) to the
 keyboard config file. The daemon parses the
 .B system-keyboard
 InputClass when reading the file and validates each XKB field before
-exposing it through D-Bus or accepting an update. When
+exposing it through D-Bus or accepting an update. New requests are also
+compiled using libxkbcommon before and after authorization. Uncompilable
+keymaps are rejected without modifying configuration. When
 .I convert
 is
 .B true
