@@ -112,9 +112,21 @@ correcting Polkit authorization, and preserving Slackware configuration.
 - GLib emitted test-time environment thread-safety debug messages; no
   test failures were reported. Test harness environment handling warrants
   separate review.
-- Pending release validation: live Plasma desktop behavior, actual Polkit
-  authentication with the corrected installed policy, Slackware package
-  upgrade on a test system, and gettext template regeneration.
+- Live Plasma 6 testing on Slackware verified startx session discovery
+  despite elogind reporting Type=tty, the unprivileged helper, private
+  locale1 bus ownership, keyboard switching, and unchanged checksums
+  for all eight existing system and isolated configuration files in the
+  initial switching test.
+- Subsequent live Plasma tests confirmed layout additions/removals and
+  suppression of repeated session discovery and identical snapshots.
+  Add a regression test for complete ordered snapshot deduplication,
+  including active layout, variants, options and service-lifetime reset.
+- Pending release validation: final post-backport sanitizer matrix,
+  Plasma lifecycle and final filesystem verification, live XKB variants
+  and options, actual Polkit authentication with the corrected installed
+  policy, Slackware package upgrade on a test system, and confirmation
+  of the generated gettext template. Live Plasma AccountsService
+  observation was unavailable in the latest test session.
 
 ### Upgrade notes
 - Upgrade localed and localectl together. The vendor Polkit rule is retained
