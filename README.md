@@ -138,6 +138,11 @@ The expected suite counts are five with no desktop backend, eight with
 GNOME, and seven with Plasma 6. Temporary test directories retain the
 logs for inspection. Never install a test build on the host.
 
+The 0.3.3 maintenance branch passed this 20-suite matrix on Slackware
+with GCC 16.2.0, GLib 2.90.1 and Meson 1.12.1. Live GNOME Wayland
+observation and logout/login testing with isolated configuration paths
+also passed; live Plasma and package-upgrade validation remain pending.
+
 The SlackBuild runs tests using isolated paths and builds the production
 daemon separately. Test executables are not installed into the package.
 
@@ -237,6 +242,9 @@ When enabled, the GNOME backend:
 
 Switching the active GNOME layout or changing its input-source list does
 not change system keyboard defaults. GNOME manages its own session layout.
+The helper ignores stale MRU entries that no longer match configured XKB
+sources, including their variants. If no configured MRU entry matches,
+the active layout is reported as unknown rather than guessed.
 
 The GNOME backend is compiled into `localed`; its session settings reader
 is compiled into the shared `localed-input-sources-helper` executable.

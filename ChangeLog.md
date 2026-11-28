@@ -48,8 +48,8 @@ correcting Polkit authorization, and preserving Slackware configuration.
 
 ### Tests
 - Add helper stdout isolation tests and GNOME MRU regression cases for
-  removed layouts, variants, empty lists and non-XKB sources. New test
-  results pending.
+  removed layouts, variants, empty lists and non-XKB sources. Both new
+  helper test suites passed in the updated sanitizer matrix.
 - Remove obsolete Plasma locale-parser tests; retain keyboard snapshot,
   layout signature and lifecycle coverage. Slackware regression suite: 5/5
   passed after Phase 1; live Plasma validation pending.
@@ -68,7 +68,8 @@ correcting Polkit authorization, and preserving Slackware configuration.
   suite: 6/6 passed.
 - Cover read-only backend observation, absent configuration files and
   repeated keyboard requests. Phase 6 Slackware regression suite: 6/6
-  passed with Plasma 6; GNOME validation pending.
+  passed with Plasma 6; GNOME observation also passed in the updated
+  sanitizer matrix and live session.
 - Deliver AccountsService language signals over an isolated D-Bus bus and
   verify unchanged locale files and absent-file behavior. Phase 7 Slackware
   regression suite: 6/6 passed with Plasma 6.
@@ -83,10 +84,29 @@ correcting Polkit authorization, and preserving Slackware configuration.
 - Live GNOME Wayland testing observed AccountsService language changes,
   addition and activation of Chinese XKB, and removal of Chinese and
   Spanish while reported system defaults stayed unchanged. Discovered
-  stale MRU entries and debug-output contamination; fixes require retest.
-- Pending release validation: filesystem integrity comparison, GNOME
-  relogin persistence and helper retest, Plasma desktop behavior, actual
-  Polkit authentication, Slackware package upgrade and updated sanitizer matrix.
+  stale MRU entries and debug-output contamination; both fixes passed
+  live startup and layout addition/removal with G_MESSAGES_DEBUG=all.
+- Repeat the Slackware debug sanitizer matrix with the helper corrections:
+  backend none 5/5, GNOME 8/8 and Plasma 6 7/7 (20/20 total), with
+  AddressSanitizer, leak detection and UndefinedBehaviorSanitizer enabled.
+- Compare before/after snapshots of all five system and isolated locale
+  and keyboard paths during GNOME observation; contents, inode, mode,
+  ownership and recorded modification/change timestamps were unchanged
+  (including preservation of absent paths).
+- Keep the isolated source daemon running across GNOME logout/login;
+  verify the same D-Bus owner process, preserved user keyboard and MRU
+  settings, restored regional formats, and unchanged checksums for both
+  system locale scripts, the console keymap and X11 configuration.
+- The saved AccountsService Spanish language was not reflected in the
+  new GNOME session LANG, with either the installed 0.4.alpha daemon or
+  the isolated 0.3.3 daemon. Session language initialization remains a
+  separate investigation; do not reintroduce automatic system writes.
+- GLib emitted test-time environment thread-safety debug messages; no
+  test failures were reported. Test harness environment handling warrants
+  separate review.
+- Pending release validation: live Plasma desktop behavior, actual Polkit
+  authentication with the corrected installed policy, Slackware package
+  upgrade on a test system, and gettext template regeneration.
 
 ### Upgrade notes
 - Upgrade localed and localectl together. The vendor Polkit rule is retained
