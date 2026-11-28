@@ -33,6 +33,10 @@ gboolean rcl_plasma6_backend_get_active_session(RclPlasma6Backend *self,
 
 #ifdef RCL_BACKEND_TESTING
 void rcl_plasma6_backend_test_observe(const gchar *line);
+const gchar *rcl_plasma6_backend_test_resolve_type(const gchar *raw_type,
+                                                  gboolean verified_xorg);
+gboolean rcl_plasma6_backend_test_trusted_xorg(const gchar *name,
+                                              guint uid, guint mode);
 #endif
 
 G_END_DECLS

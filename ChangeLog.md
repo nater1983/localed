@@ -12,6 +12,14 @@ correcting Polkit authorization, and preserving Slackware configuration.
   requests; per-user Plasma locale settings no longer trigger system locale
   updates through this backend.
 - Retain Plasma keyboard input-source discovery.
+- Suppress repeated successful console session discovery messages and
+  identical Plasma keyboard snapshots. Keep actual session transitions,
+  layout order, active layout, variant and option changes observable.
+- Backport verified console-launched X11 discovery from localed-desktop:
+  accept an active local Plasma session reported as tty only when a trusted
+  root-owned Xorg executable and a Plasma process map to the same elogind
+  session. Recheck console sessions for startx and Xorg exit; retain
+  observation-only behavior. Add session-type and executable-trust tests.
 - Share the snapshot-based locale writer between SetLocale and UpdateLocale;
   skip byte-identical outputs and preserve existing literal assignments in
   place when unchanged. Avoid rolling back an untouched locale file.
@@ -104,9 +112,37 @@ correcting Polkit authorization, and preserving Slackware configuration.
 - GLib emitted test-time environment thread-safety debug messages; no
   test failures were reported. Test harness environment handling warrants
   separate review.
-- Pending release validation: live Plasma desktop behavior, actual Polkit
-  authentication with the corrected installed policy, Slackware package
-  upgrade on a test system, and gettext template regeneration.
+- Live Plasma 6 testing on Slackware verified startx session discovery
+  despite elogind reporting Type=tty, the unprivileged helper, private
+  locale1 bus ownership, keyboard switching, and unchanged checksums
+  for all eight existing system and isolated configuration files in the
+  initial switching test.
+- Subsequent live Plasma tests confirmed layout additions/removals and
+  suppression of repeated session discovery and identical snapshots.
+  Add a regression test for complete ordered snapshot deduplication,
+  including active layout, variants, options and service-lifetime reset.
+- Extend authorized keyboard regression coverage with LANG=C and Spanish
+  XKB (us,es), checking that both locale scripts remain byte-identical
+  and retain their inode and modification timestamps. Document independent
+  locale and keyboard configuration.
+- Complete the final post-backport Slackware ASan/LSan/UBSan matrix at
+  e9e6ead: all builds succeeded, with none 5/5, GNOME 8/8 and Plasma 6
+  7/7 (20/20 suites, zero failures). GCC 16.2.0, GLib 2.90.1 and
+  Meson 1.12.1; all configuration paths isolated under /var/tmp.
+- Final live Plasma filesystem checksum verification passed for all eight
+  existing system and isolated configuration files after layout changes
+  and snapshot deduplication testing. Gettext regeneration changed only
+  the creation timestamp and source references; refresh the template.
+  SlackBuild syntax and the expected 0.3.3 package name were verified.
+- SlackBuild release compilation and isolated core regression tests
+  passed (5/5), producing localed-0.3.3-x86_64-1rdlnx.txz with the default
+  backend. The build log confirms the D-Bus service, Polkit policy and
+  rule, translations and manual pages were staged. The optional external
+  sbopkglint utility was unavailable in that recorded build.
+- Live Plasma AccountsService observation was unavailable in the recorded
+  test session. Separate detailed results for Plasma session lifecycle,
+  live XKB variants/options, installed-policy authentication and package
+  upgrade were not captured in the release test logs.
 
 ### Upgrade notes
 - Upgrade localed and localectl together. The vendor Polkit rule is retained

@@ -582,6 +582,10 @@ test_authorized_x11_keyboard_update(Fixture *fixture, gconstpointer user_data)
   gchar *contents = NULL;
   gsize contents_len = 0;
   gchar *expected_path = g_strdup(RCL_X11_KEYBOARD_FILE);
+  const gchar *locale_paths[] = { RCL_LANG_SH_FILE, RCL_LANG_CSH_FILE };
+  const gchar *locale_contents[] = { "export LANG=C\n", "setenv LANG C\n" };
+  GStatBuf locale_before[G_N_ELEMENTS(locale_paths)];
+  guint i;
 
   /*
    * This test writes a real configuration file.  Require an explicitly
@@ -595,6 +599,17 @@ test_authorized_x11_keyboard_update(Fixture *fixture, gconstpointer user_data)
 
   g_assert_no_error(error);
   g_assert_nonnull(node);
+
+  /* Keyboard requests must not depend on or modify the configured locale. */
+  g_assert_cmpstr(RCL_LANG_SH_FILE, !=, "/etc/profile.d/lang.sh");
+  g_assert_cmpstr(RCL_LANG_CSH_FILE, !=, "/etc/profile.d/lang.csh");
+  for (i = 0; i < G_N_ELEMENTS(locale_paths); i++)
+  {
+    g_assert_true(g_file_set_contents(locale_paths[i], locale_contents[i],
+                                      -1, &error));
+    g_assert_no_error(error);
+    g_assert_cmpint(g_stat(locale_paths[i], &locale_before[i]), ==, 0);
+  }
   g_assert_true(rcl_daemon_startup(daemon, daemon_bus));
 
   reply = g_dbus_connection_call_sync(
@@ -832,6 +847,33 @@ test_authorized_x11_keyboard_update(Fixture *fixture, gconstpointer user_data)
     g_free(before_x11);
   }
 
+  /* Spanish XKB is valid with LANG=C; do not request console conversion. */
+  polkit_fixture.client_done = FALSE;
+  polkit_fixture.check_seen = FALSE;
+  g_clear_error(&polkit_fixture.client_error);
+  g_dbus_connection_call(
+    fixture->client, g_dbus_connection_get_unique_name(daemon_bus),
+    "/org/freedesktop/locale1", "org.freedesktop.locale1", "SetX11Keyboard",
+    g_variant_new("(ssssbb)", "us,es", "pc105", "", "", FALSE, TRUE),
+    NULL, G_DBUS_CALL_FLAGS_NONE, 5000, NULL,
+    polkit_client_call_done, &polkit_fixture);
+  iterate_until(&polkit_fixture, polkit_condition, 5000);
+  g_assert_true(polkit_fixture.check_seen);
+  g_assert_no_error(polkit_fixture.client_error);
+  contents = get_locale_string_property(fixture, daemon_bus,
+                                        &polkit_fixture, "X11Layout");
+  g_assert_cmpstr(contents, ==, "us,es");
+  g_free(contents);
+
+  for (i = 0; i < G_N_ELEMENTS(locale_paths); i++)
+  {
+    g_assert_true(g_file_get_contents(locale_paths[i], &contents, NULL, &error));
+    g_assert_no_error(error);
+    g_assert_cmpstr(contents, ==, locale_contents[i]);
+    g_free(contents);
+    assert_locale_file_unchanged(locale_paths[i], &locale_before[i]);
+  }
+
   polkit_fixture_free(&polkit_fixture);
   rcl_daemon_shutdown(daemon);
   g_object_unref(daemon);
@@ -844,6 +886,8 @@ test_authorized_x11_keyboard_update(Fixture *fixture, gconstpointer user_data)
   unlink(expected_path);
   unlink(RCL_RC_KEYMAP_FILE);
   unlink(RCL_RC_KEYMAP_TOGGLE_FILE);
+  for (i = 0; i < G_N_ELEMENTS(locale_paths); i++)
+    g_assert_cmpint(unlink(locale_paths[i]), ==, 0);
   g_free(expected_path);
 }
 

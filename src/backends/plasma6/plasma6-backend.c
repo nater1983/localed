@@ -621,9 +621,6 @@ session_has_plasma6_process(RclPlasma6Backend *self,
 
     g_variant_get(reply, "(&o)", &process_session_path);
     found = g_strcmp0(process_session_path, session_path) == 0;
-    if (found)
-      g_debug("identified Plasma 6 session %s from process %u",
-              session_path, (guint) pid_value);
     g_variant_unref(reply);
   }
 
@@ -798,19 +795,152 @@ next_process:
   return result;
 }
 
+/* A console login may retain Type=tty even after startx launches Xorg.
+ * Require a real, root-owned Xorg executable and exact logind membership;
+ * neither a process name nor a user-controlled DISPLAY is sufficient.
+ * Return a scan failure separately from a successful negative result. */
+static gboolean
+xorg_executable_is_trusted(const gchar *basename, const struct stat *st)
+{
+  return (g_strcmp0(basename, "Xorg") == 0 ||
+          g_strcmp0(basename, "Xorg (deleted)") == 0) &&
+         S_ISREG(st->st_mode) && st->st_uid == 0 &&
+         !(st->st_mode & (S_IWGRP | S_IWOTH));
+}
+
+static gboolean
+session_has_xorg(GDBusConnection *connection, guint uid,
+                 const gchar *session_path, gboolean *found, GError **error)
+{
+  g_autoptr(GDir) proc = g_dir_open("/proc", 0, error);
+  const gchar *entry;
+
+  *found = FALSE;
+  if (!proc)
+    return FALSE;
+
+  while ((entry = g_dir_read_name(proc)) != NULL)
+  {
+    gchar *end = NULL;
+    guint64 pid;
+    struct stat process_stat, executable_stat;
+    g_autofree gchar *proc_path = NULL;
+    g_autofree gchar *exe_path = NULL;
+    g_autofree gchar *target = NULL;
+    g_autofree gchar *basename = NULL;
+    g_autoptr(GVariant) reply = NULL;
+    g_autoptr(GError) lookup_error = NULL;
+    const gchar *path = NULL;
+
+    if (!g_ascii_isdigit(entry[0]))
+      continue;
+    errno = 0;
+    pid = g_ascii_strtoull(entry, &end, 10);
+    if (errno || !end || *end || pid == 0 || pid > G_MAXUINT)
+      continue;
+
+    proc_path = g_build_filename("/proc", entry, NULL);
+    if (stat(proc_path, &process_stat) != 0 ||
+        (process_stat.st_uid != (uid_t) uid && process_stat.st_uid != 0))
+      continue;
+    exe_path = g_build_filename(proc_path, "exe", NULL);
+    target = g_file_read_link(exe_path, NULL);
+    if (!target)
+      continue;
+    basename = g_path_get_basename(target);
+    if (stat(exe_path, &executable_stat) != 0 ||
+        !xorg_executable_is_trusted(basename, &executable_stat))
+      continue;
+
+    reply = g_dbus_connection_call_sync(
+        connection, LOGIND_NAME, LOGIND_MANAGER_PATH, LOGIND_MANAGER_IFACE,
+        "GetSessionByPID", g_variant_new("(u)", (guint) pid),
+        G_VARIANT_TYPE("(o)"), G_DBUS_CALL_FLAGS_NONE, 2000, NULL,
+        &lookup_error);
+    if (!reply)
+    {
+      /* A disappearing process is harmless; an unresolved live Xorg is not
+       * evidence that the candidate is the only graphical session. */
+      if (stat(proc_path, &process_stat) != 0)
+        continue;
+      if (lookup_error &&
+          (g_error_matches(lookup_error, G_DBUS_ERROR, G_DBUS_ERROR_UNKNOWN_OBJECT) ||
+           g_dbus_error_is_remote_error(lookup_error)))
+      {
+        g_autofree gchar *remote = g_dbus_error_get_remote_error(lookup_error);
+        if (g_strcmp0(remote, "org.freedesktop.login1.NoSessionForPID") == 0)
+          continue;
+      }
+      g_propagate_error(error, g_steal_pointer(&lookup_error));
+      return FALSE;
+    }
+    g_variant_get(reply, "(&o)", &path);
+    if (g_strcmp0(path, session_path) != 0)
+      continue;
+    /* Recheck executable identity after the synchronous PID lookup. */
+    {
+      struct stat current;
+      if (stat(exe_path, &current) != 0 ||
+          current.st_dev != executable_stat.st_dev ||
+          current.st_ino != executable_stat.st_ino)
+        continue;
+    }
+    *found = TRUE;
+    return TRUE;
+  }
+  return TRUE;
+}
+
+static const gchar *
+resolve_session_type(const gchar *raw_type, gboolean verified_xorg)
+{
+  if (g_strcmp0(raw_type, "x11") == 0 ||
+      g_strcmp0(raw_type, "wayland") == 0)
+    return raw_type;
+  if (g_strcmp0(raw_type, "tty") == 0 && verified_xorg)
+    return "x11";
+  return NULL;
+}
+
+#ifdef RCL_BACKEND_TESTING
+const gchar *
+rcl_plasma6_backend_test_resolve_type(const gchar *raw_type,
+                                     gboolean verified_xorg)
+{
+  return resolve_session_type(raw_type, verified_xorg);
+}
+
+gboolean
+rcl_plasma6_backend_test_trusted_xorg(const gchar *name, guint uid, guint mode)
+{
+  struct stat st = { 0 };
+  st.st_uid = uid;
+  st.st_mode = mode;
+  return xorg_executable_is_trusted(name, &st);
+}
+#endif
+
 static gboolean
 session_properties_are_eligible(RclPlasma6Backend *self,
                                 GVariant *properties,
                                 const gchar *seat_from_manager,
                                 const gchar *session_path,
                                 guint uid,
-                                ActiveSession *session)
+                                ActiveSession *session,
+                                gboolean *failed,
+                                gboolean *poll_console)
 {
   gboolean active = FALSE;
   gboolean remote = TRUE;
   const gchar *session_class = NULL;
   const gchar *session_type = NULL;
+  const gchar *raw_type = NULL;
   const gchar *desktop = NULL;
+  gboolean console, verified_xorg = FALSE;
+  g_autoptr(GError) error = NULL;
+
+  if (!seat_from_manager || !*seat_from_manager)
+    return FALSE;
 
   if (!g_variant_lookup(properties, "Active", "b", &active) || !active)
     return FALSE;
@@ -822,31 +952,39 @@ session_properties_are_eligible(RclPlasma6Backend *self,
       g_strcmp0(session_class, "user") != 0)
     return FALSE;
 
-  if (!g_variant_lookup(properties, "Type", "&s", &session_type) ||
-      (g_strcmp0(session_type, "x11") != 0 &&
-       g_strcmp0(session_type, "wayland") != 0))
+  if (!g_variant_lookup(properties, "Type", "&s", &raw_type))
+    return FALSE;
+
+  console = g_strcmp0(raw_type, "tty") == 0;
+  if (console)
+  {
+    *poll_console = TRUE;
+    if (!session_has_xorg(self->connection, uid, session_path,
+                          &verified_xorg, &error))
+    {
+      *failed = TRUE;
+      g_debug("could not verify Xorg for console session %s: %s",
+              session_path, error ? error->message : "unknown error");
+      return FALSE;
+    }
+  }
+
+  session_type = resolve_session_type(raw_type, verified_xorg);
+  if (!session_type)
     return FALSE;
 
   if (g_variant_lookup(properties, "Desktop", "&s", &desktop) &&
-      desktop && *desktop)
-  {
-    if (!desktop_is_plasma6(desktop))
-      return FALSE;
-  }
-  else
+      desktop && *desktop && !desktop_is_plasma6(desktop))
+    return FALSE;
+
+  /* A tty requires independent Plasma process evidence even if Desktop is set. */
+  if (console || !desktop || !*desktop)
   {
     if (!session_has_plasma6_process(self, uid, session_path))
-    {
-      g_debug("rejecting session %s: Desktop is empty and no Plasma 6 process "
-              "could be verified in that session", session_path);
       return FALSE;
-    }
-    desktop = "Plasma 6 (verified by session process)";
+    desktop = console ? "Plasma 6 (verified console-launched X11)" :
+                        "Plasma 6 (verified by session process)";
   }
-
-  /* A seat-less session is not a local physical-seat desktop session. */
-  if (!seat_from_manager || !*seat_from_manager)
-    return FALSE;
 
   session->seat = g_strdup(seat_from_manager);
   session->session_type = g_strdup(session_type);
@@ -859,7 +997,9 @@ query_session(RclPlasma6Backend *self,
               const gchar *id,
               guint uid,
               const gchar *seat,
-              const gchar *object_path)
+              const gchar *object_path,
+              gboolean *failed,
+              gboolean *poll_console)
 {
   GVariant *reply = NULL;
   GVariant *properties = NULL;
@@ -895,7 +1035,8 @@ query_session(RclPlasma6Backend *self,
   session->uid = uid;
 
   if (!session_properties_are_eligible(self, properties, seat,
-                                         object_path, uid, session))
+                                         object_path, uid, session,
+                                         failed, poll_console))
   {
     active_session_free(session);
     session = NULL;
@@ -927,6 +1068,8 @@ emit_active_session_changed(RclPlasma6Backend *self)
   }
 }
 
+static gboolean refresh_timeout_cb(gpointer user_data);
+
 static void
 refresh_sessions(RclPlasma6Backend *self)
 {
@@ -940,6 +1083,7 @@ refresh_sessions(RclPlasma6Backend *self)
   guint uid;
   ActiveSession *candidate = NULL;
   guint eligible_count = 0;
+  gboolean failed = FALSE, poll_console = FALSE;
   GError *error = NULL;
 
   if (self->stopping || !self->logind_available || !self->connection)
@@ -976,7 +1120,8 @@ refresh_sessions(RclPlasma6Backend *self)
 
     (void) user;
 
-    found = query_session(self, id, uid, seat, object_path);
+    found = query_session(self, id, uid, seat, object_path,
+                          &failed, &poll_console);
     if (!found)
       continue;
 
@@ -987,7 +1132,7 @@ refresh_sessions(RclPlasma6Backend *self)
       active_session_free(found);
   }
 
-  if (eligible_count != 1)
+  if (failed || eligible_count != 1)
   {
     if (eligible_count > 1)
       g_warning("multiple active local Plasma 6 sessions found; refusing "
@@ -1016,6 +1161,11 @@ refresh_sessions(RclPlasma6Backend *self)
   active_session_free(candidate);
   g_variant_unref(sessions);
   g_variant_unref(reply);
+
+  /* startx and Xorg exit need not emit a logind property change. */
+  if ((poll_console || failed) && !self->stopping && !self->refresh_id)
+    self->refresh_id = g_timeout_add(RECONNECT_DELAY_MS,
+                                    refresh_timeout_cb, self);
 }
 
 static gboolean

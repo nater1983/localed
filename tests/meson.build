@@ -85,6 +85,7 @@ if get_option('desktop-backend') == 'plasma6'
     [
       'backends/plasma6/test-input-sources.c',
       '../src/backends/plasma6/plasma6-backend.c',
+      '../src/backends/plasma6/plasma6-input-sources-helper.c',
       '../src/backends/backend-interface.c',
       '../src/rcl-file-transaction.c',
       '../src/rcl-xkb-config.c',
@@ -93,7 +94,7 @@ if get_option('desktop-backend') == 'plasma6'
     dependencies        : [glib_dep, gio_dep, gio_unix],
     include_directories : [
       config_h_inc,
-      include_directories('../src', '../src/backends/plasma6'),
+      include_directories('../src', '../src/backends', '../src/backends/plasma6'),
     ],
     c_args : ['-DRCL_BACKEND_TESTING'],
   )

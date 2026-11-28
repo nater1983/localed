@@ -29,6 +29,12 @@ not monitor `~/.config/plasma-localerc` or copy a user's locale preferences
 to the system-wide locale scripts. Plasma continues to manage its own
 per-user locale preferences.
 
+System language and keyboard configuration are independent. A Spanish XKB
+layout (es), for example, does not require the Spanish locale es_ES.UTF-8
+to be installed or selected. Keyboard requests do not change LANG or other
+locale variables; locale requests do not change keyboard defaults. Optional
+keyboard conversion only relates the X11 and virtual-console keymaps.
+
 ## Dependencies
 
 | Library / service | pkg-config name | Minimum version / requirement |
@@ -141,7 +147,11 @@ logs for inspection. Never install a test build on the host.
 The 0.3.3 maintenance branch passed this 20-suite matrix on Slackware
 with GCC 16.2.0, GLib 2.90.1 and Meson 1.12.1. Live GNOME Wayland
 observation and logout/login testing with isolated configuration paths
-also passed; live Plasma and package-upgrade validation remain pending.
+also passed. Subsequent live Plasma X11 testing verified console-launched
+session discovery, layout changes and snapshot deduplication, with unchanged
+system and isolated checksums in the initial switching test. The final
+post-backport sanitizer matrix at e9e6ead also passed all 20 suites.
+Final live Plasma checks and package-upgrade validation remain pending.
 
 The SlackBuild runs tests using isolated paths and builds the production
 daemon separately. Test executables are not installed into the package.
@@ -259,6 +269,13 @@ Build with:
 ```sh
 meson setup build-plasma6 -Ddesktop-backend=plasma6
 ```
+
+For Slackware console logins that start Plasma through startx, elogind may
+retain Type=tty. The backend accepts such an active local session only if
+a root-owned, non-group/world-writable Xorg executable and a verified
+Plasma process are associated with the exact elogind session. Console
+sessions are rechecked to detect startx and Xorg exit without relying on
+logind property changes. Ordinary TTY sessions remain ineligible.
 
 The Plasma 6 backend communicates with KWin over the user's session bus:
 
