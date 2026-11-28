@@ -217,11 +217,20 @@ upstream's optional runtime loader, libxkbcommon is a required dependency.
 
 
 `SetVConsoleKeyboard` and `SetX11Keyboard` both accept a `convert`
-boolean. When `true`, a built-in mapping table translates the console
-keymap to an X11 layout (or vice versa). The table covers common
-single-layout keymaps (`us`, `de`, `fr`, `gb`, `es`, `ru`, `se`,
-etc.). No conversion is attempted when no match is found or the derived
-console keymap is unavailable, rather than persisting an unusable keymap.
+boolean. When `true`, the daemon uses the systemd v262
+`kbd-model-map` table (installed under `${datadir}/localed/`) and
+upstream-style weighted matching for layout, model, variant and options.
+It prefers installed XKB-derived maps under the standard keymap roots'
+`xkb/` subdirectories and supports legacy maps, including the Slackware
+`ch-fr` and `ch` aliases. Console-to-X11 conversion takes all four XKB
+fields from the table and validates the result with libxkbcommon.
+Uninstalled console maps cannot win a conversion. If no usable mapping
+exists or the requested side is reset, the other side is left unchanged;
+the requested configuration is still written. This best-effort policy
+differs from upstream clearing the other side on an empty conversion.
+The table is read from the configured package data path, not from a
+caller-controlled environment variable. Actual keymap files remain
+owned by the kbd package.
 
 ## Adding a translation
 

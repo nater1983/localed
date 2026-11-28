@@ -87,6 +87,7 @@ conf.set_quoted('VERSION',         meson.project_version())
 conf.set_quoted('GETTEXT_PACKAGE', gettext_package)
 conf.set_quoted('LOCALEDIR',       localedir)
 conf.set_quoted('SYSCONFDIR',      sysconfdir)
+conf.set_quoted('RCL_KBD_MODEL_MAP', join_paths(prefix, datadir, 'localed', 'kbd-model-map'))
 
 # Distro-specific tunables (meson_options.txt).
 # PRIVILEGED_GROUP: group considered "admin" by polkit rules.

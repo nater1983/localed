@@ -6,6 +6,7 @@ localed_sources = files(
   'rcl-locale.c',
   'rcl-locale-validation.c',
   'rcl-keymap-validation.c',
+  'rcl-keymap-conversion.c',
 )
 
 executable(

@@ -532,6 +532,8 @@ test_authorized_x11_keyboard_update(Fixture *fixture, gconstpointer user_data)
                                     &contents_len, &error));
   g_assert_no_error(error);
   g_assert_nonnull(strstr(contents, "Option \"XkbLayout\" \"gb\""));
+  g_assert_nonnull(strstr(contents, "Option \"XkbModel\" \"pc105\""));
+  g_assert_nonnull(strstr(contents, "Option \"XkbOptions\" \"terminate:ctrl_alt_bksp\""));
   g_free(contents);
 
   /*

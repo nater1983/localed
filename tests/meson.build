@@ -11,6 +11,7 @@ test('configuration file mode preservation', file_mode_test)
 # fixture creates a unique directory here; production config.h is unchanged.
 test_config = configuration_data()
 test_config.set_quoted('RCL_TEST_CONFIG_ROOT', meson.current_build_dir())
+test_config.set_quoted('RCL_TEST_CONVERSION_MAP', join_paths(meson.project_source_root(), 'data', 'kbd-model-map'))
 configure_file(output: 'rcl-test-config.h', configuration: test_config)
 
 dbus_lifecycle_test = executable(
@@ -23,6 +24,7 @@ dbus_lifecycle_test = executable(
     '../src/rcl-locale.c',
     '../src/rcl-locale-validation.c',
     '../src/rcl-keymap-validation.c',
+    '../src/rcl-keymap-conversion.c',
   ],
   dependencies        : [glib_dep, gio_dep, gio_unix, xkbcommon_dep],
   include_directories : [config_h_inc, include_directories('../src')],
@@ -85,3 +87,13 @@ xkb_validation_test = executable(
   include_directories : include_directories('../src'),
 )
 test('XKB keymap compilation validation', xkb_validation_test)
+
+keymap_conversion_test = executable(
+  'test-keymap-conversion',
+  ['test-keymap-conversion.c', '../src/rcl-keymap-conversion.c',
+   '../src/rcl-keymap-validation.c', '../src/rcl-xkb-config.c',
+   '../src/rcl-xkb-validation.c'],
+  dependencies : [glib_dep, gio_dep, xkbcommon_dep],
+  include_directories : include_directories('../src'),
+)
+test('upstream keyboard conversion', keymap_conversion_test)

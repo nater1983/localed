@@ -11,6 +11,9 @@ All notable changes to `localed` are documented in this file.
 - Keep duplicate-write regression coverage through authorized locale1 calls instead of the internal AccountsService setter.
 
 ### Fixed
+- Replace the hardcoded keyboard conversion table with the systemd v262 kbd-model-map data and a separate bidirectional conversion module, with Slackware ch-fr/ch aliases.
+- Use upstream-style generated-map discovery and weighted legacy matching, filtering unavailable maps and compiling derived XKB configurations. Preserve best-effort transactional writes when no conversion exists.
+- Install the mapping table in the package data directory and add isolated conversion tests.
 - Compile requested XKB configurations against installed rules with libxkbcommon before and after authorization, retaining existing syntax checks and transactional writes.
 - Skip uncompilable X11 mappings derived from console keymaps; add dedicated compilation and D-Bus regression tests.
 - Require libxkbcommon at build time and installed xkeyboard-config rules; update CI and documentation.

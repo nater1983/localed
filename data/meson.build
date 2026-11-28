@@ -81,3 +81,5 @@ summary({
   'D-Bus conf dir'    : dbus_conf_dir,
   'polkit policy dir' : polkit_policy_dir,
 }, section : 'Data files')
+
+install_data('kbd-model-map', install_dir : join_paths(prefix, datadir, 'localed'))
