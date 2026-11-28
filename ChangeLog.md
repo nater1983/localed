@@ -125,8 +125,12 @@ correcting Polkit authorization, and preserving Slackware configuration.
   XKB (us,es), checking that both locale scripts remain byte-identical
   and retain their inode and modification timestamps. Document independent
   locale and keyboard configuration.
-- Pending release validation: final post-backport sanitizer matrix,
-  Plasma lifecycle and final filesystem verification, live XKB variants
+- Complete the final post-backport Slackware ASan/LSan/UBSan matrix at
+  e9e6ead: all builds succeeded, with none 5/5, GNOME 8/8 and Plasma 6
+  7/7 (20/20 suites, zero failures). GCC 16.2.0, GLib 2.90.1 and
+  Meson 1.12.1; all configuration paths isolated under /var/tmp.
+- Pending release validation: Plasma lifecycle and final filesystem
+  verification, live XKB variants
   and options, actual Polkit authentication with the corrected installed
   policy, Slackware package upgrade on a test system, and confirmation
   of the generated gettext template. Live Plasma AccountsService
