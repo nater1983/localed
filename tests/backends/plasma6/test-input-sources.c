@@ -10,6 +10,15 @@
 #include "config.h"
 
 #include "plasma6-backend.h"
+#include "plasma6-input-sources-helper.h"
+#include "input-sources-protocol.h"
+
+/* The helper entry point is linked into this unit test, without its main. */
+void
+rcl_input_sources_write_snapshot(const gchar *snapshot)
+{
+  (void) snapshot;
+}
 
 static void
 test_plasma6_layout_names_signature(void)
@@ -180,6 +189,44 @@ test_console_xorg_trust(void)
   g_assert_false(rcl_plasma6_backend_test_trusted_xorg("Xorg", 0, S_IFDIR | 0755));
 }
 
+static void
+test_plasma6_snapshot_deduplication(void)
+{
+  const gchar *samples[] = {
+    "(['us', 'es'], ['', ''], @as [], 'us', '')",
+    "(['us', 'es'], ['', ''], @as [], 'us', '')",
+    "(['us', 'es'], ['', ''], @as [], 'es', '')",
+    "(['us', 'es'], ['', ''], @as [], 'us', '')",
+    "(['us', 'es', 'de'], ['', '', ''], @as [], 'us', '')",
+    "(['us', 'de', 'es'], ['', '', ''], @as [], 'us', '')",
+    "(['us', 'es'], ['', ''], @as [], 'us', '')",
+    "(['us', 'es'], ['intl', ''], @as [], 'us', 'intl')",
+    "(['us', 'es'], ['intl', ''], ['caps:swapescape'], 'us', 'intl')",
+    "(['us', 'es'], ['intl', ''], ['caps:swapescape'], 'us', 'intl')",
+  };
+  g_autoptr(GVariant) previous = NULL;
+  guint i;
+
+  for (i = 0; i < G_N_ELEMENTS(samples); i++)
+  {
+    g_autoptr(GError) error = NULL;
+    g_autoptr(GVariant) snapshot = g_variant_parse(
+        G_VARIANT_TYPE(RCL_PLASMA6_BACKEND_SNAPSHOT_TYPE),
+        samples[i], NULL, NULL, &error);
+    g_assert_no_error(error);
+    g_assert_nonnull(snapshot);
+    g_assert_cmpint(rcl_plasma6_helper_test_snapshot_changed(&previous, snapshot),
+                    ==, i != 1 && i != 9);
+  }
+
+  /* A new service lifetime must report the initial snapshot again. */
+  {
+    g_autoptr(GVariant) snapshot = g_variant_ref(previous);
+    g_clear_pointer(&previous, g_variant_unref);
+    g_assert_true(rcl_plasma6_helper_test_snapshot_changed(&previous, snapshot));
+  }
+}
+
 int
 main(int argc, char **argv)
 {
@@ -194,5 +241,7 @@ main(int argc, char **argv)
                   test_observation_does_not_write);
   g_test_add_func("/plasma6/console-session-type", test_console_session_type);
   g_test_add_func("/plasma6/console-xorg-trust", test_console_xorg_trust);
+  g_test_add_func("/plasma6/snapshot-deduplication",
+                  test_plasma6_snapshot_deduplication);
   return g_test_run();
 }
