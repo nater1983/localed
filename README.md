@@ -150,7 +150,8 @@ observation and logout/login testing with isolated configuration paths
 also passed. Subsequent live Plasma X11 testing verified console-launched
 session discovery, layout changes and snapshot deduplication, with unchanged
 system and isolated checksums in the initial switching test. The final
-post-backport test matrix and package-upgrade validation remain pending.
+post-backport sanitizer matrix at e9e6ead also passed all 20 suites.
+Final live Plasma checks and package-upgrade validation remain pending.
 
 The SlackBuild runs tests using isolated paths and builds the production
 daemon separately. Test executables are not installed into the package.
