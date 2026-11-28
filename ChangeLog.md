@@ -2,7 +2,7 @@
 
 All notable changes to `localed` are documented in this file.
 
-## [0.3.3] - Unreleased
+## [0.3.3] - 2026-11-28
 
 Maintenance release separating user preferences from system defaults,
 correcting Polkit authorization, and preserving Slackware configuration.
