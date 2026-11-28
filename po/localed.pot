@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: localed\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-28 12:15-0600\n"
+"POT-Creation-Date: 2026-11-28 16:17-0600\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -29,47 +29,32 @@ msgstr ""
 msgid "Debug output (implies verbose)"
 msgstr ""
 
-#: src/rcl-locale.c:472 src/rcl-locale.c:662 src/rcl-locale.c:1033
-#: src/rcl-locale.c:1208 src/rcl-locale.c:2413
+#: src/rcl-locale.c:1825
 #, c-format
 msgid "mkdir -p %s: %s"
 msgstr ""
 
-#: src/rcl-locale.c:495 src/rcl-locale.c:687 src/rcl-locale.c:784
-#: src/rcl-locale.c:1145 src/rcl-locale.c:1248 src/rcl-locale.c:2420
+#: src/rcl-locale.c:1832
 #, c-format
 msgid "create temporary file for %s: %s"
 msgstr ""
 
-#: src/rcl-locale.c:526 src/rcl-locale.c:712 src/rcl-locale.c:810
-#: src/rcl-locale.c:1174 src/rcl-locale.c:1267 src/rcl-locale.c:2432
+#: src/rcl-locale.c:1844
 #, c-format
 msgid "rename(%s, %s): %s"
 msgstr ""
 
-#: src/rcl-locale.c:768
+#: src/rcl-locale.c:2035
 #, c-format
 msgid "unlink(%s): %s"
 msgstr ""
 
-#: src/rcl-locale.c:1805
-msgid "Invalid locale value from AccountsService"
-msgstr ""
-
-#: src/rcl-locale.c:1983
-msgid "Invalid console keyboard configuration value"
-msgstr ""
-
-#: src/rcl-locale.c:2015
-msgid "Invalid X11 keyboard configuration value"
-msgstr ""
-
-#: src/rcl-locale.c:2674
+#: src/rcl-locale.c:2157
 #, c-format
 msgid "Unknown property '%s'"
 msgstr ""
 
-#: src/rcl-locale.c:2690
+#: src/rcl-locale.c:2173
 #, c-format
 msgid "Property '%s' is read-only; use the Set* methods"
 msgstr ""
@@ -196,40 +181,48 @@ msgstr ""
 msgid "unterminated Section in Xorg configuration"
 msgstr ""
 
-#: src/backends/input-sources-helper.c:36
+#: src/backends/input-sources-helper.c:34
+msgid "could not write input-sources snapshot"
+msgstr ""
+
+#: src/backends/input-sources-helper.c:74
+msgid "could not isolate input-sources snapshot stream"
+msgstr ""
+
+#: src/backends/input-sources-helper.c:83
 msgid ""
 "localed-input-sources-helper: no desktop input-source backend was selected"
 msgstr ""
 
-#: src/backends/gnome/gnome-input-sources-helper.c:141
+#: src/backends/gnome/gnome-input-sources-helper.c:158
 msgid "no GSettings schema source available"
 msgstr ""
 
-#: src/backends/gnome/gnome-input-sources-helper.c:149
+#: src/backends/gnome/gnome-input-sources-helper.c:166
 msgid "GNOME input-sources GSettings schema is unavailable"
 msgstr ""
 
-#: src/backends/plasma6/plasma6-input-sources-helper.c:153
+#: src/backends/plasma6/plasma6-input-sources-helper.c:154
 #, c-format
 msgid "could not read Plasma keyboard layouts: %s\n"
 msgstr ""
 
-#: src/backends/plasma6/plasma6-input-sources-helper.c:176
+#: src/backends/plasma6/plasma6-input-sources-helper.c:177
 #, c-format
 msgid "Plasma reports no configured keyboard layouts\n"
 msgstr ""
 
-#: src/backends/plasma6/plasma6-input-sources-helper.c:185
+#: src/backends/plasma6/plasma6-input-sources-helper.c:186
 #, c-format
 msgid "could not read %s: %s\n"
 msgstr ""
 
-#: src/backends/plasma6/plasma6-input-sources-helper.c:210
+#: src/backends/plasma6/plasma6-input-sources-helper.c:211
 #, c-format
 msgid "could not read active Plasma keyboard layout: %s\n"
 msgstr ""
 
-#: src/backends/plasma6/plasma6-input-sources-helper.c:219
+#: src/backends/plasma6/plasma6-input-sources-helper.c:220
 #, c-format
 msgid "Plasma active layout index %u is outside layout list of %u\n"
 msgstr ""
