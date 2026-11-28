@@ -4,6 +4,9 @@ All notable changes to `localed` are documented in this file.
 
 ## [0.3.3] - Unreleased
 
+Maintenance release separating user preferences from system defaults,
+correcting Polkit authorization, and preserving Slackware configuration.
+
 ### Fixed
 - Remove the Plasma 6 plasma-localerc monitor and self-issued SetLocale
   requests; per-user Plasma locale settings no longer trigger system locale
@@ -57,12 +60,24 @@ All notable changes to `localed` are documented in this file.
   repeated keyboard requests. Phase 6 Slackware regression suite: 6/6
   passed with Plasma 6; GNOME validation pending.
 - Deliver AccountsService language signals over an isolated D-Bus bus and
-  verify unchanged locale files and absent-file behavior. Phase 7 testing
-  pending.
+  verify unchanged locale files and absent-file behavior. Phase 7 Slackware
+  regression suite: 6/6 passed with Plasma 6.
 - Extend denial testing to all four public setters, including caller bus
   identity, correct Polkit action, and unchanged configuration contents
   and inode/timestamps. Wait for AccountsService subscription readiness
-  before emitting test signals. Final build matrix and live tests pending.
+  before emitting test signals. Final normal Plasma 6 regression suite:
+  6/6 passed, including the authorization and installation-manifest tests.
+- Pending release validation: GNOME and backend-none builds, ASan/LSan/UBSan
+  matrix, live desktop behavior, actual Polkit authentication and Slackware
+  package upgrade.
+
+### Upgrade notes
+- Upgrade localed and localectl together. The vendor Polkit rule is retained
+  at its existing path but no longer grants passwordless wheel access.
+- Desktop language and keyboard notifications do not change system defaults.
+  Use explicit authorized locale1 requests or localectl for system changes.
+- Partial locale updates reconcile supported assignments across both scripts;
+  lang.sh wins conflicts and lang.csh-only values are preserved.
 
 ## [0.3.2] - 2026-11-28
 

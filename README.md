@@ -99,33 +99,47 @@ For example, to explicitly select the default configuration:
 meson setup build -Ddesktop-backend=none
 ```
 
-Automated tests are disabled by default and can be enabled for development
-or package validation:
+Automated tests are disabled by default. Always give test builds isolated
+configuration paths: the tests exercise real file transactions and must
+not use the host's system locale or keyboard files.
+
+The following matrix builds and tests every supported backend with
+AddressSanitizer, LeakSanitizer and UndefinedBehaviorSanitizer. Run it
+from the source directory on a development system with sanitizer support.
 
 ```sh
-meson setup build-tests -Dtests=true
-meson compile -C build-tests
-meson test -C build-tests --print-errorlogs
+(
+  set -eu
+  for backend in none gnome plasma6; do
+    testroot=$(mktemp -d "${TMPDIR:-/tmp}/localed-test-${backend}.XXXXXX")
+    build="$testroot/build"
+
+    meson setup "$build" \
+      --buildtype=debug \
+      -Db_sanitize=address,undefined \
+      -Dtests=true \
+      -Ddesktop-backend="$backend" \
+      -Dlang_sh="$testroot/lang.sh" \
+      -Drc_keymap="$testroot/rc.keymap" \
+      -Dx11_keyboard_conf="$testroot/00-keyboard.conf"
+
+    meson compile -C "$build"
+    G_SLICE=always-malloc \
+    ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+    UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
+      meson test -C "$build" --num-processes 1 --print-errorlogs
+    printf 'Test logs: %s/meson-logs/testlog.txt\n' "$build"
+  done
+)
 ```
 
-To include the GNOME backend tests:
+For a normal regression build, omit `-Db_sanitize=address,undefined`.
+The expected suite counts are five with no desktop backend and six
+with either GNOME or Plasma 6. Temporary test directories retain the
+logs for inspection. Never install a test build on the host.
 
-```sh
-meson setup build-gnome-tests -Ddesktop-backend=gnome -Dtests=true
-meson compile -C build-gnome-tests
-meson test -C build-gnome-tests --print-errorlogs
-```
-
-To include the Plasma 6 backend tests:
-
-```sh
-meson setup build-plasma6-tests -Ddesktop-backend=plasma6 -Dtests=true
-meson compile -C build-plasma6-tests
-meson test -C build-plasma6-tests --print-errorlogs
-```
-
-The SlackBuild enables the test targets and runs the suite before installing
-the package. Test executables are not installed into the resulting package.
+The SlackBuild runs tests using isolated paths and builds the production
+daemon separately. Test executables are not installed into the package.
 
 ### Common Meson options
 
@@ -174,6 +188,11 @@ is compiled into that executable when its backend is selected; GNOME does not
 install a separately named GNOME helper.
 
 ### Authorization and upgrading
+
+Since 0.3.3, desktop input-source and AccountsService notifications are
+observation-only. Explicit authorized locale1 calls are required for
+system configuration changes. Upgrade the daemon and bundled client
+together and verify the installed vendor rule after upgrading.
 
 The shipped Polkit policy uses `auth_admin` for inactive and remote
 callers and `auth_admin_keep` for active local callers. The vendor rule
