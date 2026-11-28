@@ -31,6 +31,8 @@ It is not part of the core daemon.
 |---|---|---|
 | GLib / GIO | `glib-2.0`, `gio-2.0`, `gio-unix-2.0` | 2.56 |
 | Polkit | `polkit-gobject-1` | 0.113 |
+| libxkbcommon | `xkbcommon` | 0.8.0 |
+| XKB rules | — | xkeyboard-config installed data |
 | D-Bus daemon | — | Runtime requirement |
 
 The daemon is activated by `dbus-daemon` through D-Bus system-service
@@ -38,14 +40,14 @@ activation (`[D-BUS Service]`). There is no systemd dependency.
 On Debian/Ubuntu:
 
 ```sh
-apt install libglib2.0-dev libpolkit-gobject-1-dev \
+apt install libglib2.0-dev libpolkit-gobject-1-dev libxkbcommon-dev xkb-data \
             meson ninja-build pkg-config
 ```
 
 On Fedora/RHEL:
 
 ```sh
-dnf install glib2-devel polkit-devel \
+dnf install glib2-devel polkit-devel libxkbcommon-devel xkeyboard-config \
             meson ninja-build pkg-config
 ```
 
@@ -204,6 +206,14 @@ file aliases but does not follow symlink directories. Invalid requests fail
 before Polkit and are checked again after authorization. Empty values retain
 reset semantics. This verifies file availability, not map contents; no
 keymap is loaded during validation.
+
+X11 requests are syntax-checked and compiled against installed XKB rules
+with libxkbcommon before Polkit authorization and again before writing.
+Compilation does not contact a display server or inherit XKB_DEFAULT_*
+names. Failed compilation rejects the request; unavailable derived X11
+mappings are skipped. Like upstream, this tests compilability, not whether
+every model or option is independently recognized by the rules. Unlike
+upstream's optional runtime loader, libxkbcommon is a required dependency.
 
 
 `SetVConsoleKeyboard` and `SetX11Keyboard` both accept a `convert`

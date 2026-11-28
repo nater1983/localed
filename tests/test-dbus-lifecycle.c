@@ -366,24 +366,30 @@ test_invalid_x11_keyboard_rejected_before_polkit(Fixture *fixture,
 
   g_assert_true(rcl_daemon_startup(daemon, daemon_bus));
 
-  /*
-   * No PolicyKit authority is registered on this test bus.  The malformed
-   * layout must be rejected locally with InvalidArgs, rather than attempting
-   * an authorization call and failing with ServiceUnknown.
-   */
-  g_dbus_connection_call(
-    fixture->client, g_dbus_connection_get_unique_name(daemon_bus),
-    "/org/freedesktop/locale1", "org.freedesktop.locale1", "SetX11Keyboard",
-    g_variant_new("(ssssbb)", "us;touch", "pc105", "", "", FALSE, TRUE),
-    NULL, G_DBUS_CALL_FLAGS_NONE, 5000, NULL,
-    polkit_client_call_done, &call );
-
-  iterate_until(&call, polkit_condition, 5000);
-  g_assert_nonnull(call.client_error);
+  /* Reject unsafe syntax and unresolvable definitions before Polkit. */
+  const struct { const gchar *layout; const gchar *variant; } invalid[] = {
+    { "us;touch", "" },
+    { "localed_nonexistent_987654321", "" },
+    { "us", "localed_nonexistent_987654321" }
+  };
+  for (guint i = 0; i < G_N_ELEMENTS(invalid); i++)
   {
-    gchar *remote_error = g_dbus_error_get_remote_error(call.client_error);
-    g_assert_cmpstr(remote_error, ==, "org.freedesktop.DBus.Error.InvalidArgs");
-    g_free(remote_error);
+    call.client_done = FALSE;
+    call.check_seen = FALSE;
+    g_clear_error(&call.client_error);
+    g_dbus_connection_call(
+      fixture->client, g_dbus_connection_get_unique_name(daemon_bus),
+      "/org/freedesktop/locale1", "org.freedesktop.locale1", "SetX11Keyboard",
+      g_variant_new("(ssssbb)", invalid[i].layout, "pc105", invalid[i].variant,
+                    "", TRUE, TRUE),
+      NULL, G_DBUS_CALL_FLAGS_NONE, 5000, NULL,
+      polkit_client_call_done, &call);
+    iterate_until(&call, polkit_condition, 5000);
+    g_assert_error(call.client_error, G_DBUS_ERROR, G_DBUS_ERROR_INVALID_ARGS);
+    g_assert_false(call.check_seen);
+    g_assert_false(g_file_test(RCL_X11_KEYBOARD_FILE, G_FILE_TEST_EXISTS));
+    g_assert_false(g_file_test(RCL_RC_KEYMAP_FILE, G_FILE_TEST_EXISTS));
+    g_assert_false(g_file_test(RCL_RC_KEYMAP_TOGGLE_FILE, G_FILE_TEST_EXISTS));
   }
 
   polkit_fixture_free(&call);

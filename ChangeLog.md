@@ -11,6 +11,9 @@ All notable changes to `localed` are documented in this file.
 - Keep duplicate-write regression coverage through authorized locale1 calls instead of the internal AccountsService setter.
 
 ### Fixed
+- Compile requested XKB configurations against installed rules with libxkbcommon before and after authorization, retaining existing syntax checks and transactional writes.
+- Skip uncompilable X11 mappings derived from console keymaps; add dedicated compilation and D-Bus regression tests.
+- Require libxkbcommon at build time and installed xkeyboard-config rules; update CI and documentation.
 - Add a dedicated console keymap validation module that searches standard installed keymap directories for readable .map/.map.gz files, including file aliases.
 - Reject missing or unsafe keymap and toggle requests before Polkit and recheck after authorization. Do not persist an unavailable console mapping derived from X11 conversion.
 - Add isolated keymap discovery and D-Bus invalid-request regression tests without touching host maps or loading the console.

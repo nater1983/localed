@@ -8,4 +8,5 @@ src/rcl-locale-validation.c
 src/rcl-keymap-validation.c
 src/rcl-file-transaction.c
 src/rcl-xkb-config.c
+src/rcl-xkb-validation.c
 data/org.freedesktop.locale1.policy
