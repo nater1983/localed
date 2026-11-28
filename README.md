@@ -260,6 +260,13 @@ Build with:
 meson setup build-plasma6 -Ddesktop-backend=plasma6
 ```
 
+For Slackware console logins that start Plasma through startx, elogind may
+retain Type=tty. The backend accepts such an active local session only if
+a root-owned, non-group/world-writable Xorg executable and a verified
+Plasma process are associated with the exact elogind session. Console
+sessions are rechecked to detect startx and Xorg exit without relying on
+logind property changes. Ordinary TTY sessions remain ineligible.
+
 The Plasma 6 backend communicates with KWin over the user's session bus:
 
 - Service: `org.kde.keyboard`
