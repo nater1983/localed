@@ -149,17 +149,42 @@ test_accounts_name_lifecycle(Fixture *fixture, gconstpointer user_data)
   g_object_unref(daemon);
 }
 
+typedef struct
+{
+  const gchar *expected;
+  guint seen;
+} AccountsLogExpectation;
+
+static void
+capture_accounts_language_log(const gchar *domain, GLogLevelFlags level,
+                              const gchar *message, gpointer user_data)
+{
+  AccountsLogExpectation *expectation = user_data;
+
+  if (g_str_has_prefix(message, "observed AccountsService language change")) {
+    g_assert_cmpstr(message, ==, expectation->expected);
+    expectation->seen++;
+  } else {
+    g_log_default_handler(domain, level, message, NULL);
+  }
+}
+
 /* Deliver a real property signal from the isolated AccountsService owner
  * and wait for the production callback, rather than only sleeping. */
 static void
 emit_accounts_language(Fixture *fixture, RclAccountsService *service,
-                       const gchar *path, const gchar *language)
+                       const gchar *path, const gchar *language,
+                       const gchar *expected_log)
 {
+  AccountsLogExpectation expectation = { expected_log, 0 };
+  guint handler;
   g_autoptr(GError) error = NULL;
   GVariantBuilder changed;
   guint before = rcl_accounts_service_test_observed_languages(service);
   gint64 deadline = g_get_monotonic_time() + 5 * G_TIME_SPAN_SECOND;
 
+  handler = g_log_set_handler(G_LOG_DOMAIN, G_LOG_LEVEL_DEBUG,
+                              capture_accounts_language_log, &expectation);
   g_variant_builder_init(&changed, G_VARIANT_TYPE("a{sv}"));
   g_variant_builder_add(&changed, "{sv}", "Language",
                         g_variant_new_string(language));
@@ -175,8 +200,10 @@ emit_accounts_language(Fixture *fixture, RclAccountsService *service,
          g_get_monotonic_time() < deadline)
     iterate_for(10);
 
+  g_log_remove_handler(G_LOG_DOMAIN, handler);
   g_assert_cmpuint(rcl_accounts_service_test_observed_languages(service),
                    ==, before + 1);
+  g_assert_cmpuint(expectation.seen, ==, 1);
 }
 
 static void
@@ -216,9 +243,18 @@ test_accounts_language_observation(Fixture *fixture, gconstpointer user_data)
 
   /* Account UID and privileged-group membership cannot authorize writes. */
   emit_accounts_language(fixture, service,
-                         "/org/freedesktop/Accounts/User0", "es_ES.UTF-8");
+                         "/org/freedesktop/Accounts/User0", "es_ES.UTF-8",
+                         "observed AccountsService language change for uid 0: "
+                         "\"es_ES.UTF-8\"; system locale unchanged");
   emit_accounts_language(fixture, service,
-                         "/org/freedesktop/Accounts/User1000", "de_DE.UTF-8");
+                         "/org/freedesktop/Accounts/User1000", "de_DE.UTF-8",
+                         "observed AccountsService language change for uid 1000: "
+                         "\"de_DE.UTF-8\"; system locale unchanged");
+  /* A user-controlled string must not create a second log line. */
+  emit_accounts_language(fixture, service,
+                         "/org/freedesktop/Accounts/User1000", "es_ES.UTF-8\nforged",
+                         "observed AccountsService language change for uid 1000: "
+                         "\"es_ES.UTF-8\\nforged\"; system locale unchanged");
 
   for (i = 0; i < G_N_ELEMENTS(paths); i++)
   {
@@ -235,7 +271,9 @@ test_accounts_language_observation(Fixture *fixture, gconstpointer user_data)
   }
 
   emit_accounts_language(fixture, service,
-                         "/org/freedesktop/Accounts/User1000", "fr_FR.UTF-8");
+                         "/org/freedesktop/Accounts/User1000", "fr_FR.UTF-8",
+                         "observed AccountsService language change for uid 1000: "
+                         "\"fr_FR.UTF-8\"; system locale unchanged");
   for (i = 0; i < G_N_ELEMENTS(paths); i++)
     g_assert_false(g_file_test(paths[i], G_FILE_TEST_EXISTS));
 
