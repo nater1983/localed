@@ -157,6 +157,29 @@ test_plasma6_backend_start_stop(void)
   g_object_unref(bus);
 }
 
+static void
+test_console_session_type(void)
+{
+  g_assert_cmpstr(rcl_plasma6_backend_test_resolve_type("x11", FALSE), ==, "x11");
+  g_assert_cmpstr(rcl_plasma6_backend_test_resolve_type("wayland", FALSE), ==, "wayland");
+  g_assert_null(rcl_plasma6_backend_test_resolve_type("tty", FALSE));
+  g_assert_cmpstr(rcl_plasma6_backend_test_resolve_type("tty", TRUE), ==, "x11");
+  g_assert_null(rcl_plasma6_backend_test_resolve_type("unspecified", TRUE));
+  g_assert_null(rcl_plasma6_backend_test_resolve_type(NULL, TRUE));
+}
+
+static void
+test_console_xorg_trust(void)
+{
+  g_assert_true(rcl_plasma6_backend_test_trusted_xorg("Xorg", 0, S_IFREG | 0755));
+  g_assert_true(rcl_plasma6_backend_test_trusted_xorg("Xorg (deleted)", 0, S_IFREG | 0755));
+  g_assert_false(rcl_plasma6_backend_test_trusted_xorg("Xwayland", 0, S_IFREG | 0755));
+  g_assert_false(rcl_plasma6_backend_test_trusted_xorg("Xorg", 1000, S_IFREG | 0755));
+  g_assert_false(rcl_plasma6_backend_test_trusted_xorg("Xorg", 0, S_IFREG | 0775));
+  g_assert_false(rcl_plasma6_backend_test_trusted_xorg("Xorg", 0, S_IFREG | 0757));
+  g_assert_false(rcl_plasma6_backend_test_trusted_xorg("Xorg", 0, S_IFDIR | 0755));
+}
+
 int
 main(int argc, char **argv)
 {
@@ -169,5 +192,7 @@ main(int argc, char **argv)
                   test_plasma6_backend_start_stop);
   g_test_add_func("/plasma6/observation-does-not-write",
                   test_observation_does_not_write);
+  g_test_add_func("/plasma6/console-session-type", test_console_session_type);
+  g_test_add_func("/plasma6/console-xorg-trust", test_console_xorg_trust);
   return g_test_run();
 }
