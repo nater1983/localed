@@ -44,7 +44,7 @@ static void properties_changed(GDBusConnection *connection, const gchar *sender,
   const gchar *changed_interface, *language;
   guint64 uid;
   GVariant *changed = NULL, *invalidated = NULL, *value = NULL;
-  if (!path || !g_str_has_prefix(path, USER_PREFIX) ||
+  if (self->stopping || !path || !g_str_has_prefix(path, USER_PREFIX) ||
       g_strcmp0(interface, "org.freedesktop.DBus.Properties") ||
       g_strcmp0(signal, "PropertiesChanged"))
     return;
@@ -254,6 +254,11 @@ RclAccountsService *rcl_accounts_service_new(void)
 }
 
 #ifdef RCL_LOCALE_TESTING
+gboolean rcl_accounts_service_test_is_subscribed(RclAccountsService *self)
+{
+  return self->subscription_id != 0;
+}
+
 guint rcl_accounts_service_test_observed_languages(RclAccountsService *self)
 {
   return self->observed_languages;

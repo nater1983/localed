@@ -59,6 +59,10 @@ All notable changes to `localed` are documented in this file.
 - Deliver AccountsService language signals over an isolated D-Bus bus and
   verify unchanged locale files and absent-file behavior. Phase 7 testing
   pending.
+- Extend denial testing to all four public setters, including caller bus
+  identity, correct Polkit action, and unchanged configuration contents
+  and inode/timestamps. Wait for AccountsService subscription readiness
+  before emitting test signals. Final build matrix and live tests pending.
 
 ## [0.3.2] - 2026-11-28
 

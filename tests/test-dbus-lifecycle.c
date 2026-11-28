@@ -206,7 +206,13 @@ test_accounts_language_observation(Fixture *fixture, gconstpointer user_data)
   request_accounts_name(fixture, TRUE);
   g_assert_true(rcl_accounts_service_start(service, &error));
   g_assert_no_error(error);
-  iterate_for(100);
+  {
+    gint64 deadline = g_get_monotonic_time() + 5 * G_TIME_SPAN_SECOND;
+    while (!rcl_accounts_service_test_is_subscribed(service) &&
+           g_get_monotonic_time() < deadline)
+      iterate_for(10);
+    g_assert_true(rcl_accounts_service_test_is_subscribed(service));
+  }
 
   /* Account UID and privileged-group membership cannot authorize writes. */
   emit_accounts_language(fixture, service,
@@ -321,6 +327,8 @@ typedef struct
   gboolean cancel_seen;
   gboolean client_done;
   guint check_flags;
+  gchar *check_subject;
+  gchar *check_action;
   gchar *check_cancellation_id;
   gchar *cancel_cancellation_id;
   GError *client_error;
@@ -358,6 +366,18 @@ polkit_method_call(GDBusConnection *connection,
   PolkitFixture *fixture = user_data;
 
   if (g_str_equal(method_name, "CheckAuthorization")) {
+    g_autoptr(GVariant) subject = g_variant_get_child_value(parameters, 0);
+    g_autoptr(GVariant) subject_details = NULL;
+    g_autoptr(GVariant) action = g_variant_get_child_value(parameters, 1);
+    const gchar *kind, *name = NULL;
+    g_variant_get(subject, "(&s@a{sv})", &kind, &subject_details);
+    g_assert_cmpstr(kind, ==, "system-bus-name");
+    g_assert_true(g_variant_lookup(subject_details, "name", "&s", &name));
+    g_free(fixture->check_subject);
+    fixture->check_subject = g_strdup(name);
+    g_free(fixture->check_action);
+    fixture->check_action = g_variant_dup_string(action, NULL);
+
     GVariant *id_value = g_variant_get_child_value(parameters, 4);
     GVariant *flags_value = g_variant_get_child_value(parameters, 3);
     const gchar *id = g_variant_get_string(id_value, NULL);
@@ -470,6 +490,8 @@ polkit_fixture_free(PolkitFixture *fixture)
 {
   g_free(fixture->check_cancellation_id);
   g_free(fixture->cancel_cancellation_id);
+  g_free(fixture->check_subject);
+  g_free(fixture->check_action);
   g_clear_error(&fixture->client_error);
   g_clear_pointer(&fixture->client_reply, g_variant_unref);
   g_clear_object(&fixture->pending_check);
@@ -836,7 +858,33 @@ test_polkit_denial(Fixture *fixture, gconstpointer user_data)
   RclDaemon *daemon = rcl_daemon_new();
   guint registration_id;
   guint name_result;
-  const gchar *locale[] = { "LANG=en_US.UTF-8", NULL };
+  const gchar *locale[] = { "LANG=de_DE.UTF-8", NULL };
+  const gchar *paths[] = { RCL_LANG_SH_FILE, RCL_LANG_CSH_FILE,
+      RCL_RC_KEYMAP_FILE, RCL_RC_KEYMAP_TOGGLE_FILE, RCL_X11_KEYBOARD_FILE };
+  const gchar *contents[] = {
+    "export LANG=en_US.UTF-8\nexport LC_COLLATE=C\n",
+    "setenv LANG en_US.UTF-8\nsetenv LC_COLLATE C\n",
+    "#!/bin/bash\n/usr/bin/loadkeys \"us\"\n",
+    "uk\n",
+    "Section \"InputClass\"\n    Identifier \"system-keyboard\"\n"
+    "    MatchIsKeyboard \"on\"\n    Option \"XkbLayout\" \"us\"\nEndSection\n"
+  };
+  const gchar *methods[] = { "SetLocale", "UpdateLocale",
+                            "SetVConsoleKeyboard", "SetX11Keyboard" };
+  GStatBuf before[G_N_ELEMENTS(paths)];
+  guint i, j;
+
+  g_assert_cmpstr(paths[0], !=, "/etc/profile.d/lang.sh");
+  g_assert_cmpstr(paths[1], !=, "/etc/profile.d/lang.csh");
+  g_assert_cmpstr(paths[2], !=, "/etc/rc.d/rc.keymap");
+  g_assert_cmpstr(paths[3], !=, "/etc/rc.d/rc.keymap.toggle");
+  g_assert_cmpstr(paths[4], !=, "/etc/X11/xorg.conf.d/00-keyboard.conf");
+  for (i = 0; i < G_N_ELEMENTS(paths); i++)
+  {
+    g_assert_true(g_file_set_contents(paths[i], contents[i], -1, &error));
+    g_assert_no_error(error);
+    g_assert_cmpint(g_stat(paths[i], &before[i]), ==, 0);
+  }
 
   g_assert_no_error(error);
   g_assert_nonnull(node);
@@ -860,25 +908,50 @@ test_polkit_denial(Fixture *fixture, gconstpointer user_data)
   g_assert_no_error(error);
   g_assert_cmpuint(registration_id, >, 0);
 
-  g_dbus_connection_call(
-    fixture->client, g_dbus_connection_get_unique_name(daemon_bus),
-    "/org/freedesktop/locale1", "org.freedesktop.locale1", "SetLocale",
-    g_variant_new("(@asb)", g_variant_new_strv(locale, -1), TRUE),
-    NULL, G_DBUS_CALL_FLAGS_NONE, 5000, NULL,
-    polkit_client_call_done, &polkit_fixture);
-
-  iterate_until(&polkit_fixture, polkit_condition, 5000);
-  g_assert_true(polkit_fixture.check_seen);
-  g_assert_nonnull(polkit_fixture.check_cancellation_id);
-  g_assert_cmpstr(polkit_fixture.check_cancellation_id, !=, "");
-  g_assert_cmpuint(polkit_fixture.check_flags, ==, 1u);
-  g_assert_nonnull(polkit_fixture.client_error);
+  for (i = 0; i < G_N_ELEMENTS(methods); i++)
   {
-    gchar *remote_error =
-      g_dbus_error_get_remote_error(polkit_fixture.client_error);
-    g_assert_cmpstr(remote_error, ==, "org.freedesktop.DBus.Error.AuthFailed");
-    g_free(remote_error);
+    GVariant *parameters;
+    const gchar *action = i < 2 ? "org.freedesktop.locale1.set-locale" :
+                                  "org.freedesktop.locale1.set-keyboard";
+
+    if (i < 2)
+      parameters = g_variant_new("(@asb)", g_variant_new_strv(locale, -1), TRUE);
+    else if (i == 2)
+      parameters = g_variant_new("(ssbb)", "de", "us", TRUE, TRUE);
+    else
+      parameters = g_variant_new("(ssssbb)", "de", "pc105", "", "", TRUE, TRUE);
+
+    polkit_fixture.client_done = FALSE;
+    polkit_fixture.check_seen = FALSE;
+    g_clear_error(&polkit_fixture.client_error);
+    g_dbus_connection_call(
+      fixture->client, g_dbus_connection_get_unique_name(daemon_bus),
+      "/org/freedesktop/locale1", "org.freedesktop.locale1", methods[i],
+      parameters, NULL, G_DBUS_CALL_FLAGS_NONE, 5000, NULL,
+      polkit_client_call_done, &polkit_fixture);
+
+    iterate_until(&polkit_fixture, polkit_condition, 5000);
+    g_assert_true(polkit_fixture.check_seen);
+    g_assert_cmpstr(polkit_fixture.check_subject, ==,
+                    g_dbus_connection_get_unique_name(fixture->client));
+    g_assert_cmpstr(polkit_fixture.check_action, ==, action);
+    g_assert_nonnull(polkit_fixture.check_cancellation_id);
+    g_assert_cmpstr(polkit_fixture.check_cancellation_id, !=, "");
+    g_assert_cmpuint(polkit_fixture.check_flags, ==, 1u);
+    g_assert_error(polkit_fixture.client_error, G_DBUS_ERROR, G_DBUS_ERROR_AUTH_FAILED);
+
+    for (j = 0; j < G_N_ELEMENTS(paths); j++)
+    {
+      g_autofree gchar *actual = NULL;
+      assert_locale_file_unchanged(paths[j], &before[j]);
+      g_assert_true(g_file_get_contents(paths[j], &actual, NULL, &error));
+      g_assert_no_error(error);
+      g_assert_cmpstr(actual, ==, contents[j]);
+    }
   }
+
+  for (j = 0; j < G_N_ELEMENTS(paths); j++)
+    g_assert_cmpint(g_unlink(paths[j]), ==, 0);
 
   polkit_fixture_free(&polkit_fixture);
   rcl_daemon_shutdown(daemon);
