@@ -121,6 +121,10 @@ correcting Polkit authorization, and preserving Slackware configuration.
   suppression of repeated session discovery and identical snapshots.
   Add a regression test for complete ordered snapshot deduplication,
   including active layout, variants, options and service-lifetime reset.
+- Extend authorized keyboard regression coverage with LANG=C and Spanish
+  XKB (us,es), checking that both locale scripts remain byte-identical
+  and retain their inode and modification timestamps. Document independent
+  locale and keyboard configuration.
 - Pending release validation: final post-backport sanitizer matrix,
   Plasma lifecycle and final filesystem verification, live XKB variants
   and options, actual Polkit authentication with the corrected installed
