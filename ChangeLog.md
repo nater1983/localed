@@ -12,6 +12,9 @@ correcting Polkit authorization, and preserving Slackware configuration.
   requests; per-user Plasma locale settings no longer trigger system locale
   updates through this backend.
 - Retain Plasma keyboard input-source discovery.
+- Suppress repeated successful console session discovery messages and
+  identical Plasma keyboard snapshots. Keep actual session transitions,
+  layout order, active layout, variant and option changes observable.
 - Backport verified console-launched X11 discovery from localed-desktop:
   accept an active local Plasma session reported as tty only when a trusted
   root-owned Xorg executable and a Plasma process map to the same elogind
