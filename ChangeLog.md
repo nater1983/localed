@@ -129,12 +129,16 @@ correcting Polkit authorization, and preserving Slackware configuration.
   e9e6ead: all builds succeeded, with none 5/5, GNOME 8/8 and Plasma 6
   7/7 (20/20 suites, zero failures). GCC 16.2.0, GLib 2.90.1 and
   Meson 1.12.1; all configuration paths isolated under /var/tmp.
-- Pending release validation: Plasma lifecycle and final filesystem
-  verification, live XKB variants
+- Final live Plasma filesystem checksum verification passed for all eight
+  existing system and isolated configuration files after layout changes
+  and snapshot deduplication testing. Gettext regeneration changed only
+  the creation timestamp and source references; refresh the template.
+  SlackBuild syntax and the expected 0.3.3 package name were verified.
+- Pending release validation: Plasma session lifecycle, live XKB variants
   and options, actual Polkit authentication with the corrected installed
-  policy, Slackware package upgrade on a test system, and confirmation
-  of the generated gettext template. Live Plasma AccountsService
-  observation was unavailable in the latest test session.
+  policy, and Slackware package build and upgrade on a test system.
+  Live Plasma AccountsService observation was unavailable in the latest
+  test session.
 
 ### Upgrade notes
 - Upgrade localed and localectl together. The vendor Polkit rule is retained
