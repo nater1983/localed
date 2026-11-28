@@ -67,9 +67,11 @@ correcting Polkit authorization, and preserving Slackware configuration.
   and inode/timestamps. Wait for AccountsService subscription readiness
   before emitting test signals. Final normal Plasma 6 regression suite:
   6/6 passed, including the authorization and installation-manifest tests.
-- Pending release validation: GNOME and backend-none builds, ASan/LSan/UBSan
-  matrix, live desktop behavior, actual Polkit authentication and Slackware
-  package upgrade.
+- Complete the Slackware debug sanitizer matrix at 67b222c with
+  AddressSanitizer, leak detection and UndefinedBehaviorSanitizer enabled:
+  backend none 5/5, GNOME 6/6 and Plasma 6 6/6 (17/17 total).
+- Pending release validation: live GNOME and Plasma desktop behavior,
+  actual Polkit authentication and Slackware package upgrade.
 
 ### Upgrade notes
 - Upgrade localed and localectl together. The vendor Polkit rule is retained
