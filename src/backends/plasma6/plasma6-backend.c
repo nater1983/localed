@@ -621,9 +621,6 @@ session_has_plasma6_process(RclPlasma6Backend *self,
 
     g_variant_get(reply, "(&o)", &process_session_path);
     found = g_strcmp0(process_session_path, session_path) == 0;
-    if (found)
-      g_debug("identified Plasma 6 session %s from process %u",
-              session_path, (guint) pid_value);
     g_variant_unref(reply);
   }
 
