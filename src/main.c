@@ -44,6 +44,7 @@
  * that the service is not visibly absent.
  */
 #define RECONNECT_DELAY_MS     2500
+#define DEFAULT_IDLE_TIMEOUT_SEC 30
 
 /* ───────────────────────────────────────────── */
 
@@ -77,6 +78,8 @@ typedef struct RclState
   gboolean    reconnecting;
   gboolean    exiting;
   guint       sync_id;
+  guint       idle_id;
+  guint       idle_timeout;
 } RclState;
 
 /* ───────────────────────────────────────────── */
@@ -118,6 +121,12 @@ static void
 rcl_state_free(RclState *state)
 {
   rcl_stop_desktop_companion(state);
+
+  if (state->idle_id)
+  {
+    g_source_remove(state->idle_id);
+    state->idle_id = 0;
+  }
 
   if (state->sync_id)
   {
@@ -265,6 +274,29 @@ rcl_main_reconnect_cb(gpointer user_data)
   return G_SOURCE_REMOVE;
 }
 
+/* Run below ordinary D-Bus dispatch priority. A pending authorization,
+ * reconnect, file sync, or managed desktop companion inhibits idle exit. */
+static gboolean
+rcl_main_idle_cb(gpointer user_data)
+{
+  RclState *state = user_data;
+
+  if (state->exiting || !state->has_name || state->reconnecting ||
+      state->reconnect_id || state->sync_id || state->desktop_companion ||
+      !state->bus_connection || g_dbus_connection_is_closed(state->bus_connection))
+    return G_SOURCE_CONTINUE;
+
+  if (!rcl_daemon_is_idle(state->daemon,
+                         (gint64)state->idle_timeout * G_TIME_SPAN_SECOND))
+    return G_SOURCE_CONTINUE;
+
+  state->idle_id = 0;
+  state->exiting = TRUE;
+  g_message("localed idle timeout reached; exiting for D-Bus reactivation");
+  g_main_loop_quit(state->loop);
+  return G_SOURCE_REMOVE;
+}
+
 static void
 rcl_main_name_acquired(GDBusConnection *connection,
                        const gchar     *name,
@@ -273,6 +305,7 @@ rcl_main_name_acquired(GDBusConnection *connection,
   RclState *state = user_data;
 
   state->has_name = TRUE;
+  rcl_daemon_note_activity(state->daemon);
 
 
   /*
@@ -528,6 +561,7 @@ gint main(gint argc, gchar **argv)
   gboolean verbose = FALSE;
   gboolean replace = FALSE;
   gboolean no_desktop_companion = FALSE;
+  gint idle_timeout = DEFAULT_IDLE_TIMEOUT_SEC;
 
   RclState *state;
 
@@ -547,6 +581,8 @@ gint main(gint argc, gchar **argv)
     { "debug",   'd', 0, G_OPTION_ARG_NONE, &debug,   N_("Debug output (implies verbose)"), NULL },
     { "no-desktop-companion", 0, 0, G_OPTION_ARG_NONE, &no_desktop_companion,
       N_("Do not start the optional desktop companion"), NULL },
+    { "idle-timeout", 0, 0, G_OPTION_ARG_INT, &idle_timeout,
+      N_("Idle exit timeout in seconds (0 disables idle exit)"), N_("SECONDS") },
     { NULL }
   };
 
@@ -568,6 +604,12 @@ gint main(gint argc, gchar **argv)
 
   g_option_context_free(context);
 
+  if (idle_timeout < 0)
+  {
+    g_printerr("%s\n", _("Idle timeout must not be negative"));
+    return 1;
+  }
+
   if (debug)
     verbose = TRUE;
 
@@ -576,6 +618,7 @@ gint main(gint argc, gchar **argv)
   state->verbose = verbose;
   state->replace = replace;
   state->no_desktop_companion = no_desktop_companion;
+  state->idle_timeout = (guint)idle_timeout;
 
   rcl_daemon_set_debug(state->daemon, debug);
 
@@ -666,6 +709,10 @@ gint main(gint argc, gchar **argv)
     g_clear_error(&error);
   }
 
+
+  if (state->idle_timeout)
+    state->idle_id = g_timeout_add_seconds_full(G_PRIORITY_DEFAULT_IDLE, 1,
+                                              rcl_main_idle_cb, state, NULL);
 
   /* Acquire the D-Bus name for the first time */
   rcl_acquire_name(state);

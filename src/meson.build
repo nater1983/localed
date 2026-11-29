@@ -11,7 +11,7 @@ localed_sources = files(
   'rcl-console-runtime.c',
 )
 
-executable(
+localed_daemon = executable(
   'localed',
   localed_sources,
   dependencies          : [glib_dep, gio_dep, gio_unix, xkbcommon_dep],

@@ -210,3 +210,8 @@ console_runtime_test = executable(
   c_args : ['-DRCL_CONSOLE_RUNTIME_TESTING'],
 )
 test('console keymap runtime application', console_runtime_test)
+
+test('daemon idle termination', native_localectl_python,
+     args : [files('test-daemon-idle.py'), localed_daemon.full_path()],
+     depends : localed_daemon,
+     timeout : 45)
