@@ -11,6 +11,8 @@ All notable changes to `localed` are documented in this file.
 - Keep duplicate-write regression coverage through authorized locale1 calls instead of the internal AccountsService setter.
 
 ### Added
+- Add reusable typed locale1 client calls for SetLocale, UpdateLocale, SetVConsoleKeyboard and SetX11Keyboard with explicit conversion and interactive authorization flags; keep write commands unexposed in the staged C executable.
+- Exercise native property retrieval, all setter signatures, interactive message flags and remote access denial against an isolated mock D-Bus service without touching system configuration.
 - Stage a non-installed native GLib/GIO localectl client with configured version reporting, argument parsing and read-only locale1 status via a single typed GetAll request; retain the installed Bash client pending command parity.
 - Register native client help, version and unsupported-command smoke tests.
 - Discover and start the optional standalone localed-input-sources-helper executable (provided by localed-desktop) after acquiring locale1, with core-only fallback when absent or unavailable.

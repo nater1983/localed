@@ -105,3 +105,13 @@ test('native localectl help', native_localectl, args : ['--help'])
 test('native localectl version', native_localectl, args : ['--version'])
 test('native localectl rejects unsupported commands', native_localectl,
      args : ['not-a-command'], should_fail : true)
+
+native_localectl_dbus_test = executable(
+  'test-localectl-dbus',
+  ['test-localectl-dbus.c', '../src/localectl/localectl-dbus.c'],
+  dependencies        : [glib_dep, gio_dep],
+  include_directories : include_directories('../src/localectl'),
+)
+
+test('native localectl typed D-Bus requests', native_localectl_dbus_test,
+     timeout : 30)

@@ -19,6 +19,7 @@ main(int argc, char **argv)
     };
     g_autoptr(GOptionContext) context = NULL;
     g_autoptr(GError) error = NULL;
+    g_autoptr(GDBusConnection) connection = NULL;
 
     setlocale(LC_ALL, "");
     bindtextdomain(GETTEXT_PACKAGE, LOCALEDIR);
@@ -51,7 +52,8 @@ main(int argc, char **argv)
         return EXIT_FAILURE;
     }
 
-    if (!localectl_show_status(&error)) {
+    connection = localectl_connect(&error);
+    if (connection == NULL || !localectl_show_status(connection, &error)) {
         g_printerr("localectl: %s\n", error->message);
         return EXIT_FAILURE;
     }
