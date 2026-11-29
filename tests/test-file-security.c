@@ -1,5 +1,28 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
+#include <unistd.h>
+#include <glib.h>
+#include <glib/gstdio.h>
+
+static const gchar *race_path;
+static const gchar *race_replacement;
+
+/* Inject an atomic replacement after the first successful descriptor read. */
+static ssize_t
+snapshot_test_read(int fd, void *buffer, size_t count)
+{
+  ssize_t n = read(fd, buffer, count);
+  if (n > 0 && race_path)
+  {
+    g_assert_cmpint(g_rename(race_replacement, race_path), ==, 0);
+    race_path = NULL;
+    race_replacement = NULL;
+  }
+  return n;
+}
+
+#define read snapshot_test_read
 #include "../src/rcl-locale.c"
+#undef read
 
 static void
 test_restore(void)
@@ -72,6 +95,27 @@ test_nonregular(void)
 }
 
 static void
+test_replaced_snapshot(void)
+{
+  g_autoptr(GError) error = NULL;
+  g_autofree gchar *dir = g_dir_make_tmp("localed-race-XXXXXX", &error);
+  g_assert_no_error(error);
+  g_autofree gchar *path = g_build_filename(dir, "config", NULL);
+  g_autofree gchar *replacement = g_build_filename(dir, "replacement", NULL);
+  RclFileSnapshot snapshot = {0};
+  g_assert_true(g_file_set_contents(path, "original", -1, &error));
+  g_assert_true(g_file_set_contents(replacement, "replacement", -1, &error));
+  race_path = path;
+  race_replacement = replacement;
+  g_assert_false(rcl_file_snapshot_take(&snapshot, path, &error));
+  g_assert_error(error, G_IO_ERROR, G_IO_ERROR_BUSY);
+  g_assert_null(race_path);
+  g_assert_null(snapshot.path);
+  g_assert_cmpint(g_unlink(path), ==, 0);
+  g_assert_cmpint(g_rmdir(dir), ==, 0);
+}
+
+static void
 test_diagnostics(void)
 {
   GError *primary = g_error_new_literal(G_IO_ERROR, G_IO_ERROR_PERMISSION_DENIED, "primary");
@@ -93,6 +137,7 @@ main(int argc, char **argv)
   g_test_add_func("/file-security/restore", test_restore);
   g_test_add_func("/file-security/absent", test_absent);
   g_test_add_func("/file-security/nonregular", test_nonregular);
+  g_test_add_func("/file-security/replaced-snapshot", test_replaced_snapshot);
   g_test_add_func("/file-security/diagnostics", test_diagnostics);
   return g_test_run();
 }
