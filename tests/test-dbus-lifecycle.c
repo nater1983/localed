@@ -921,7 +921,7 @@ assert_shell_locale(const gchar *shell, gboolean csh,
   g_assert_true(g_spawn_sync(NULL, argv, env, 0, NULL, NULL,
                               &output, &stderr_text, &status, &error));
   g_assert_no_error(error);
-  g_assert_true(g_spawn_check_wait_status(status, &error));
+  g_assert_true(g_spawn_check_exit_status(status, &error));
   g_assert_no_error(error);
   g_auto(GStrv) lines = g_strsplit(output, "\n", -1);
   for (guint i = 0; assignments[i]; i++)
@@ -948,7 +948,10 @@ assert_locale_property(Fixture *fixture, GDBusConnection *daemon_bus,
   g_variant_get(polkit->client_reply, "(v)", &value);
   g_assert_true(g_variant_is_of_type(value, G_VARIANT_TYPE_STRING_ARRAY));
   g_auto(GStrv) actual = g_variant_dup_strv(value, NULL);
-  g_assert_true(g_strv_equal((const gchar *const *)actual, expected));
+  guint i = 0;
+  for (; expected[i]; i++)
+    g_assert_cmpstr(actual[i], ==, expected[i]);
+  g_assert_null(actual[i]);
 }
 
 static void
