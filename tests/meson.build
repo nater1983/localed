@@ -103,8 +103,6 @@ test('XKB keymap compilation validation', xkb_validation_test)
 # Native localectl smoke tests do not require a running system bus.
 test('native localectl help', native_localectl, args : ['--help'])
 test('native localectl version', native_localectl, args : ['--version'])
-test('native localectl rejects unsupported commands', native_localectl,
-     args : ['not-a-command'], should_fail : true)
 
 native_localectl_dbus_test = executable(
   'test-localectl-dbus',
@@ -127,10 +125,6 @@ native_localectl_locale_test = executable(
 test('native localectl locale argument parsing', native_localectl_locale_test)
 test('native localectl list locales', native_localectl,
      args : ['--no-pager', 'list-locales', 'C'])
-test('native localectl missing locale arguments', native_localectl,
-     args : ['set-locale'], should_fail : true)
-test('native localectl missing unset arguments', native_localectl,
-     args : ['unset-locale'], should_fail : true)
 
 native_localectl_keymap_test = executable(
   'test-localectl-keymap',
@@ -140,10 +134,6 @@ native_localectl_keymap_test = executable(
   include_directories : include_directories('../src/localectl'),
 )
 test('native localectl console keymaps', native_localectl_keymap_test)
-test('native localectl missing keymap arguments', native_localectl,
-     args : ['--no-convert', 'set-keymap'], should_fail : true)
-test('native localectl rejects unsafe keymap', native_localectl,
-     args : ['set-keymap', '--no-convert', '../us'], should_fail : true)
 
 native_localectl_xkb_test = executable(
   'test-localectl-xkb',
@@ -153,10 +143,6 @@ native_localectl_xkb_test = executable(
   include_directories : include_directories('../src/localectl'),
 )
 test('native localectl XKB parsing and enumeration', native_localectl_xkb_test)
-test('native localectl missing X11 arguments', native_localectl,
-     args : ['set-x11-keymap'], should_fail : true)
-test('native localectl rejects invalid X11 layout', native_localectl,
-     args : ['--no-convert', 'set-x11-keymap', 'us,,es'], should_fail : true)
 
 native_localectl_pager_test = executable(
   'test-localectl-pager',
@@ -165,3 +151,32 @@ native_localectl_pager_test = executable(
   include_directories : include_directories('../src/localectl'),
 )
 test('native localectl secure pager policy', native_localectl_pager_test)
+
+# Assert exact CLI failures, not merely nonzero exits (a crash is not success).
+native_localectl_python = find_program('python3')
+native_localectl_cli_script = files('test-localectl-cli.py')
+test('native localectl rejects unsupported commands', native_localectl_python,
+     args : [native_localectl_cli_script, native_localectl, 'reject', 'Unsupported command in development client', 'not-a-command'],
+     timeout : 20)
+test('native localectl missing locale arguments', native_localectl_python,
+     args : [native_localectl_cli_script, native_localectl, 'reject', 'set-locale requires', 'set-locale'],
+     timeout : 20)
+test('native localectl missing unset arguments', native_localectl_python,
+     args : [native_localectl_cli_script, native_localectl, 'reject', 'unset-locale requires', 'unset-locale'],
+     timeout : 20)
+test('native localectl missing keymap arguments', native_localectl_python,
+     args : [native_localectl_cli_script, native_localectl, 'reject', 'set-keymap requires', '--no-convert', 'set-keymap'],
+     timeout : 20)
+test('native localectl rejects unsafe keymap', native_localectl_python,
+     args : [native_localectl_cli_script, native_localectl, 'reject', 'Invalid console keymap name', 'set-keymap', '--no-convert', '../us'],
+     timeout : 20)
+test('native localectl missing X11 arguments', native_localectl_python,
+     args : [native_localectl_cli_script, native_localectl, 'reject', 'set-x11-keymap requires', 'set-x11-keymap'],
+     timeout : 20)
+test('native localectl rejects invalid X11 layout', native_localectl_python,
+     args : [native_localectl_cli_script, native_localectl, 'reject', 'Invalid X11 keyboard value', '--no-convert', 'set-x11-keymap', 'us,,es'],
+     timeout : 20)
+
+test('native localectl terminal pager integration', native_localectl_python,
+     args : [native_localectl_cli_script, native_localectl, 'pager'],
+     timeout : 90)

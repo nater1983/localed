@@ -5,6 +5,7 @@ on:
     branches:
       - "0.3.0"
       - "0.4.0"
+      - "0.4.0-localectl-c"
       - "phase-7-final-stability-cleanup"
   pull_request:
     branches: [ "0.3.0", "0.4.0" ]
@@ -29,7 +30,9 @@ jobs:
             ninja-build \
             pkg-config \
             dbus-daemon \
-            locales
+            locales \
+            less \
+            python3
 
       # glibc bug 25770 leaks memory in newlocale() with LOCPATH set.
       # Use the disposable runner locale archive; keep LSan enabled.
