@@ -219,13 +219,10 @@ Returns 0 on success and 1 on error (for example, an unknown locale
 variable, an invalid value, a missing argument, or insufficient
 permissions).
 .SH AUTHORIZATION
-All subcommands other than
-.B status
-require root. There is no PolKit prompt or D-Bus round trip in
-.B localectl
-itself; the daemon's PolKit policy governs only direct D-Bus callers
-such as
-.BR gnome-control-center (1).
+Changing system settings requires authorization through the daemon's PolKit
+policy. Read-only commands do not require administrator authentication.
+Membership in the configured privileged group does not grant unconditional
+access.
 .SH FILES
 .TP
 .I /etc/locale.conf

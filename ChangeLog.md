@@ -4,6 +4,15 @@ All notable changes to `localed` are documented in this file.
 
 ## [0.2.3] - Unreleased
 
+### Security
+- Backport administrator authentication for the configured privileged group:
+  active local sessions may retain authentication; other sessions require
+  administrator authentication. Keep the installed vendor rule path.
+- Make AccountsService language monitoring observation-only. Remove the
+  internal privileged locale setter and group-membership bypass. System
+  locale updates require explicit authorized locale1 requests.
+- Add source, policy and staged installation-manifest regression checks.
+
 ### Fixed
 - Reconnect locale1 using a fresh private system-bus connection after a bus
   restart or connection loss instead of relying on GLib's cached shared bus.

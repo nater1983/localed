@@ -134,3 +134,17 @@ when no match is found, rather than guessing.
    ```
 3. Translate the strings in `po/de.po`.
 4. Rebuild – Meson compiles and installs `.mo` files automatically.
+
+## Authorization
+
+System locale and keyboard updates require explicit authorized locale1 D-Bus
+requests. The vendor Polkit rule requires administrator authentication for the
+configured privileged group (wheel by default), with temporary retention for
+active local sessions. AccountsService language notifications are observed only
+and do not modify system defaults.
+
+After Meson configuration, run the security regression checks with:
+
+```sh
+python3 tests/test-security-auth.py . build
+```
