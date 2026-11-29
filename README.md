@@ -271,7 +271,8 @@ busctl call org.freedesktop.locale1 \
 
 The configured files are watched with inotify; `localed` re-reads them and
 emits `PropertiesChanged` when their values change. The locale property is
-read from Slackware's `lang.sh` script, not `/etc/locale.conf`. The console
+read from Slackware's `lang.sh` script (falling back to `lang.csh` only
+when `lang.sh` is absent), not `/etc/locale.conf`. Both scripts are watched. The console
 keymap is managed through Slackware's `rc.keymap` script, not
 `/etc/vconsole.conf`.
 
@@ -306,6 +307,18 @@ preferences syntactically rather than requiring each language to be an
 installed glibc locale. Explicit removals and existing unspecified settings
 are preserved. Missing locales are rejected; localed does not generate
 locales automatically.
+
+### System locale inheritance
+
+The login shell or session launcher is responsible for inheriting system
+locale settings from the native Slackware profile scripts. Localed stores
+LANG, LANGUAGE and all twelve glibc LC_* categories; it does not export a
+persistent LC_ALL override, change the environment of existing sessions,
+or replace personal desktop locale settings. Unspecified categories inherit
+LANG when no other environment override is present. Desktop/session launchers
+may apply their own user-specific environment after the system defaults.
+Regression tests source isolated generated scripts in Bash and, when installed,
+C shell and compare the resulting environment with the locale1 property.
 
 ## Keyboard validation and conversion
 

@@ -791,99 +791,61 @@ rcl_keyboard_value_is_safe( const gchar *value )
    are preserved on write via a read-modify-write strategy.
    -------------------------------------------------------------------------- */
 
-/*
- * rcl_read_lang_sh:
- * Parse /etc/profile.d/lang.sh and return a GHashTable (key->value) of
- * known locale variable assignments.  Lines of the form
- *   export KEY=value
- *   export KEY="value"
- * are recognised; the "export " prefix and optional quotes are stripped.
- * Returns an empty table (never NULL) when the file is missing.
- * The caller must g_hash_table_unref() the result.
- */
-static GHashTable *
-rcl_read_lang_sh( const gchar *path )
-{
-  GHashTable *table = g_hash_table_new_full( g_str_hash, g_str_equal,
-                                              g_free, g_free );
-  gchar  *contents = NULL;
-  gchar **lines;
-  gsize   i;
+/* Share the literal assignment parser with the transactional writer.
+ * Reading never sources a shell script or evaluates shell expansion. */
+static gchar *rcl_locale_assignment_key(const gchar *line, gboolean csh);
+static gchar *rcl_locale_assignment_value(const gchar *line, const gchar *key,
+                                          gboolean csh);
 
-  if( !g_file_get_contents( path, &contents, NULL, NULL ) )
+static GHashTable *
+rcl_read_system_locale(void)
+{
+  GHashTable *table = g_hash_table_new_full(g_str_hash, g_str_equal,
+                                            g_free, g_free);
+  g_autofree gchar *contents = NULL;
+  g_autoptr(GError) error = NULL;
+  gboolean csh = FALSE;
+  gsize length = 0;
+
+  /* Match the writer's authority and recovery rules: only an absent
+   * lang.sh permits fallback to lang.csh, not an empty or unreadable one. */
+  if (!g_file_get_contents(RCL_LANG_SH_FILE, &contents, &length, &error))
+  {
+    if (!g_error_matches(error, G_FILE_ERROR, G_FILE_ERROR_NOENT))
+      return table;
+    g_clear_error(&error);
+    if (!g_file_get_contents(RCL_LANG_CSH_FILE, &contents, &length, NULL))
+      return table;
+    csh = TRUE;
+  }
+  if (memchr(contents, '\0', length))
     return table;
 
-  lines = g_strsplit( contents, "\n", -1 );
-  g_free( contents );
-
-  for( i = 0; lines[i] != NULL; i++ )
+  g_auto(GStrv) lines = g_strsplit(contents, "\n", -1);
+  for (guint i = 0; lines[i]; i++)
   {
-    gchar *line = g_strstrip( lines[i] );
-    gchar *rest, *eq, *key, *val;
-    gsize  len;
-
-    if( line[0] == '#' || line[0] == '\0' )
+    g_autofree gchar *key = rcl_locale_assignment_key(lines[i], csh);
+    if (!key || !rcl_locale_variable_is_known(key))
       continue;
-
-    /* Must start with "export " */
-    if( strncmp( line, "export ", 7 ) != 0 )
-      continue;
-
-    rest = line + 7;
-    while( *rest == ' ' || *rest == '\t' )
-      rest++;
-
-    eq = strchr( rest, '=' );
-    if( !eq )
-      continue;
-
-    key = g_strndup( rest, (gsize)(eq - rest) );
-    g_strstrip( key );
-
-    /* Only store known locale variables */
-    if( !rcl_locale_variable_is_known( key ) )
+    gchar *value = rcl_locale_assignment_value(lines[i], key, csh);
+    if (!value)
     {
-      g_free( key );
+      /* A complex last assignment must not expose an earlier stale value. */
+      g_hash_table_remove(table, key);
+      g_debug("Ignoring nonliteral system locale assignment for %s", key);
       continue;
     }
-
-    val = g_strdup( eq + 1 );
-    g_strstrip( val );
-
-    /* Strip surrounding double quotes */
-    len = strlen( val );
-    if( len >= 2 && val[0] == '"' && val[len-1] == '"' )
-    {
-      gchar *unquoted = g_strndup( val + 1, len - 2 );
-      g_free( val );
-      val = unquoted;
-    }
-
-    /* Validate the value against the same safe-charset used by SetLocale.
-     * Values that fail (e.g. from manual edits to lang.sh) are silently
-     * skipped so a corrupt file cannot inject unsafe strings into the
-     * Locale D-Bus property. */
-    if( val[0] != '\0' && !rcl_locale_value_is_safe( val ) )
-    {
-      g_warning( "rcl_read_lang_sh: skipping unsafe value for %s", key );
-      g_free( val );
-      g_free( key );
-      continue;
-    }
-
-    g_hash_table_replace( table, key, val );
+    g_hash_table_replace(table, g_steal_pointer(&key), value);
   }
-
-  g_strfreev( lines );
   return table;
 }
 
 /* Build the canonical "KEY=value" GStrv for the Locale property from
-   whatever known LANG/LANGUAGE/LC_xxx keys are present in RCL_LANG_SH_FILE. */
+   literal known LANG/LANGUAGE/LC_xxx settings in the system locale scripts. */
 static gchar **
 read_locale_strv( void )
 {
-  GHashTable *pairs = rcl_read_lang_sh( RCL_LANG_SH_FILE );
+  GHashTable *pairs = rcl_read_system_locale();
   GPtrArray  *arr   = g_ptr_array_new();
   guint       i;
 

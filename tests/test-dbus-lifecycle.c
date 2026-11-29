@@ -901,6 +901,56 @@ assert_locale_files(const gchar *sh_expected, const gchar *csh_expected)
   g_assert_cmpstr(csh, ==, csh_expected);
 }
 
+
+/* Source only our isolated test fixtures, never host configuration. */
+static void
+assert_shell_locale(const gchar *shell, gboolean csh,
+                    const gchar *const *assignments)
+{
+  g_autofree gchar *script_env = g_strdup_printf("RCL_TEST_SCRIPT=%s",
+    csh ? RCL_LANG_CSH_FILE : RCL_LANG_SH_FILE);
+  gchar *env[] = { "PATH=/usr/bin:/bin", "LANG=C", script_env, NULL };
+  gchar *argv[] = { (gchar *)shell, csh ? "-f" : "--noprofile",
+    csh ? "-c" : "--norc", csh
+      ? "source \"$RCL_TEST_SCRIPT\"; exec /usr/bin/env"
+      : "-c", csh ? NULL : ". \"$RCL_TEST_SCRIPT\"; exec /usr/bin/env", NULL };
+  g_autofree gchar *output = NULL;
+  g_autofree gchar *stderr_text = NULL;
+  g_autoptr(GError) error = NULL;
+  gint status;
+  g_assert_true(g_spawn_sync(NULL, argv, env, 0, NULL, NULL,
+                              &output, &stderr_text, &status, &error));
+  g_assert_no_error(error);
+  g_assert_true(g_spawn_check_wait_status(status, &error));
+  g_assert_no_error(error);
+  g_auto(GStrv) lines = g_strsplit(output, "\n", -1);
+  for (guint i = 0; assignments[i]; i++)
+    g_assert_true(g_strv_contains((const gchar *const *)lines, assignments[i]));
+  for (guint i = 0; lines[i]; i++)
+    g_assert_false(g_str_has_prefix(lines[i], "LC_ALL="));
+}
+
+static void
+assert_locale_property(Fixture *fixture, GDBusConnection *daemon_bus,
+                       PolkitFixture *polkit, const gchar *const *expected)
+{
+  polkit->client_done = FALSE;
+  g_clear_error(&polkit->client_error);
+  g_dbus_connection_call(fixture->client, g_dbus_connection_get_unique_name(daemon_bus),
+    "/org/freedesktop/locale1", "org.freedesktop.DBus.Properties", "Get",
+    g_variant_new("(ss)", "org.freedesktop.locale1", "Locale"),
+    G_VARIANT_TYPE("(v)"), G_DBUS_CALL_FLAGS_NONE, 3000, NULL,
+    polkit_client_call_done, polkit);
+  iterate_until(polkit, polkit_condition, 5000);
+  g_assert_no_error(polkit->client_error);
+  g_assert_nonnull(polkit->client_reply);
+  g_autoptr(GVariant) value = NULL;
+  g_variant_get(polkit->client_reply, "(v)", &value);
+  g_assert_true(g_variant_is_of_type(value, G_VARIANT_TYPE_STRING_ARRAY));
+  g_auto(GStrv) actual = g_variant_dup_strv(value, NULL);
+  g_assert_true(g_strv_equal((const gchar *const *)actual, expected));
+}
+
 static void
 test_partial_locale_update(Fixture *fixture, gconstpointer user_data)
 {
@@ -1122,6 +1172,54 @@ test_partial_locale_update(Fixture *fixture, gconstpointer user_data)
     g_assert_true(sh_before.st_ino == sh_after.st_ino);
     g_assert_cmpint(g_stat(RCL_LANG_CSH_FILE, &csh_after), ==, 0);
   }
+
+  /* All twelve categories and LANGUAGE must survive authorized updates,
+   * actual shell sourcing, and recovery from a missing Bourne script. */
+  const gchar *all[] = {
+    "LANG=POSIX", "LANGUAGE=es:en", "LC_CTYPE=C", "LC_NUMERIC=C",
+    "LC_TIME=C", "LC_COLLATE=C", "LC_MONETARY=C", "LC_MESSAGES=C",
+    "LC_PAPER=C", "LC_NAME=C", "LC_ADDRESS=C", "LC_TELEPHONE=C",
+    "LC_MEASUREMENT=C", "LC_IDENTIFICATION=C", NULL
+  };
+  call_locale_method(fixture, daemon_bus, &polkit, "UpdateLocale", all);
+  g_assert_no_error(polkit.client_error);
+  assert_locale_property(fixture, daemon_bus, &polkit, all);
+
+  g_autofree gchar *bash = g_find_program_in_path("bash");
+  g_assert_nonnull(bash);
+  assert_shell_locale(bash, FALSE, all);
+  g_autofree gchar *csh = g_find_program_in_path("tcsh");
+  if (!csh)
+    csh = g_find_program_in_path("csh");
+  if (csh)
+    assert_shell_locale(csh, TRUE, all);
+  else
+  {
+    g_assert_null(g_getenv("RCL_TEST_REQUIRE_CSH"));
+    g_test_message("No C shell installed; C-shell sourcing check omitted");
+  }
+
+  g_assert_cmpint(g_unlink(RCL_LANG_SH_FILE), ==, 0);
+  rcl_daemon_sync_dbus_properties(RCL_LOCALE_DAEMON(daemon));
+  assert_locale_property(fixture, daemon_bus, &polkit, all);
+  call_locale_method(fixture, daemon_bus, &polkit, "UpdateLocale", all);
+  g_assert_no_error(polkit.client_error);
+  assert_shell_locale(bash, FALSE, all);
+
+  /* A single-quoted literal and trailing comment must be understood
+   * identically by property reads and the write-side snapshot parser. */
+  g_assert_true(g_file_set_contents(RCL_LANG_SH_FILE,
+    "export LANG='POSIX' # admin comment\nexport LC_TIME=C\n", -1, &error));
+  g_assert_no_error(error);
+  rcl_daemon_sync_dbus_properties(RCL_LOCALE_DAEMON(daemon));
+  const gchar *literal[] = { "LANG=POSIX", "LC_TIME=C", NULL };
+  assert_locale_property(fixture, daemon_bus, &polkit, literal);
+
+  /* A present empty authoritative script is not a missing script. */
+  g_assert_true(g_file_set_contents(RCL_LANG_SH_FILE, "", 0, &error));
+  g_assert_no_error(error);
+  rcl_daemon_sync_dbus_properties(RCL_LOCALE_DAEMON(daemon));
+  assert_locale_property(fixture, daemon_bus, &polkit, empty);
 
   polkit_fixture_free(&polkit);
   rcl_daemon_shutdown(daemon);

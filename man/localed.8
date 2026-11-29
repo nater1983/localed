@@ -97,7 +97,11 @@ Only keys with non-empty values are included in the array; absent keys
 are not emitted as empty strings. Values are read from
 .I /etc/profile.d/lang.sh
 using Slackware's shell-script format (see
-.BR FILES ).
+.BR FILES ). If lang.sh is absent, lang.csh is used as a recovery source.
+Both scripts are watched. Localed persists LANG, LANGUAGE and the twelve
+LC_* categories; login/session launchers inherit these settings and may
+apply personal overrides. Existing process environments are not modified,
+and LC_ALL is not a managed persistent setting.
 .TP
 .B VConsoleKeymap \fR(s)
 The primary virtual console keymap name, read from the

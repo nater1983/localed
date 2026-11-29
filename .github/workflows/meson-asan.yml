@@ -32,6 +32,7 @@ jobs:
             dbus-daemon \
             locales \
             less \
+            tcsh \
             python3
 
       # glibc bug 25770 leaks memory in newlocale() with LOCPATH set.
@@ -81,6 +82,7 @@ jobs:
       - name: Run tests with leak detection
         env:
           RCL_TEST_REQUIRE_FALLBACK_LOCALE: "1"
+          RCL_TEST_REQUIRE_CSH: "1"
           ASAN_OPTIONS: detect_leaks=1:halt_on_error=1:strict_string_checks=1
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
           G_SLICE: always-malloc
