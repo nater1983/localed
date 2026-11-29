@@ -163,7 +163,14 @@ to
 .IR /etc/rc.d/rc.keymap .
 Nonempty keymap and toggle names must identify installed readable .map or
 .map.gz files in the standard keymap directories. Empty values reset the
-corresponding setting. Validation does not load the map.
+corresponding setting. Validation does not load the map. After a successful
+committed change to a nonempty console keymap or its toggle, including a
+change derived from X11, localed attempts a live reload using
+.BR loadkeys (1)
+on /dev/tty0. Runtime failures are logged without rolling back the saved
+configuration. Unchanged maps, empty primary maps and absent virtual
+consoles are not loaded. The child is subject to a five-second timeout.
+The existing boot script continues to load only the primary keymap.
 When
 .I convert
 is

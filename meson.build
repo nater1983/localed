@@ -87,6 +87,7 @@ conf.set_quoted('VERSION',         meson.project_version())
 conf.set_quoted('GETTEXT_PACKAGE', gettext_package)
 conf.set_quoted('LOCALEDIR',       localedir)
 conf.set_quoted('SYSCONFDIR',      sysconfdir)
+conf.set10('RCL_CONSOLE_RUNTIME_ENABLED', get_option('console-runtime'))
 conf.set_quoted('RCL_KBD_MODEL_MAP', join_paths(prefix, datadir, 'localed', 'kbd-model-map'))
 
 # Distro-specific tunables (meson_options.txt).

@@ -33,6 +33,7 @@
 #include "rcl-locale.h"
 #include "rcl-locale-validation.h"
 #include "rcl-keymap-validation.h"
+#include "rcl-console-runtime.h"
 #include "rcl-keymap-conversion.h"
 #ifdef RCL_LOCALE_TESTING
 #include "rcl-test-config.h"
@@ -1255,6 +1256,56 @@ rcl_console_keymap_validate(const gchar *name, GError **error)
 #endif
 }
 
+#ifdef RCL_LOCALE_TESTING
+static guint test_runtime_count;
+static gboolean test_runtime_fail;
+
+guint
+rcl_locale_test_runtime_count(void)
+{
+  return test_runtime_count;
+}
+
+void
+rcl_locale_test_runtime_fail_next(void)
+{
+  test_runtime_fail = TRUE;
+}
+#endif
+
+/* Run only after all persistent writes have succeeded. Upstream treats the
+ * live reload as best-effort, independently of successful persistence. */
+static void
+rcl_apply_committed_console(const gchar *before, const gchar *before_toggle)
+{
+  g_autofree gchar *keymap = rcl_read_rc_keymap(RCL_RC_KEYMAP_FILE);
+  g_autofree gchar *toggle = rcl_read_rc_keymap_toggle(RCL_RC_KEYMAP_TOGGLE_FILE);
+  if (!*keymap ||
+      (g_str_equal(keymap, before) && g_str_equal(toggle, before_toggle)))
+    return;
+
+  g_autoptr(GError) error = NULL;
+  RclConsoleResult result;
+#ifdef RCL_LOCALE_TESTING
+  test_runtime_count++;
+  result = test_runtime_fail ? RCL_CONSOLE_FAILED : RCL_CONSOLE_APPLIED;
+  if (test_runtime_fail)
+    g_set_error_literal(&error, G_IO_ERROR, G_IO_ERROR_FAILED, "injected loadkeys failure");
+  test_runtime_fail = FALSE;
+#else
+  if (!rcl_console_keymap_validate(keymap, &error) ||
+      !rcl_console_keymap_validate(toggle, &error))
+    result = RCL_CONSOLE_FAILED;
+  else
+    result = rcl_console_apply(keymap, toggle, &error);
+#endif
+  if (result == RCL_CONSOLE_FAILED)
+    g_warning("Console keymap saved but runtime application failed: %s",
+              error ? error->message : "unknown error");
+  else if (result == RCL_CONSOLE_APPLIED)
+    g_debug("Applied committed console keymap '%s'", keymap);
+}
+
 static void
 do_set_vconsole_keyboard( RclLocaleDaemon *daemon,
                           const gchar *keymap, const gchar *keymap_toggle,
@@ -1262,6 +1313,8 @@ do_set_vconsole_keyboard( RclLocaleDaemon *daemon,
                           GDBusMethodInvocation *invocation )
 {
   GError *error = NULL;
+  g_autofree gchar *before = rcl_read_rc_keymap(RCL_RC_KEYMAP_FILE);
+  g_autofree gchar *before_toggle = rcl_read_rc_keymap_toggle(RCL_RC_KEYMAP_TOGGLE_FILE);
 
   /* Recheck after authorization in case the installed maps changed. */
   if (!rcl_console_keymap_validate(keymap, &error) ||
@@ -1319,6 +1372,7 @@ do_set_vconsole_keyboard( RclLocaleDaemon *daemon,
   }
 
   rcl_daemon_sync_dbus_properties( daemon );
+  rcl_apply_committed_console(before, before_toggle);
   g_dbus_method_invocation_return_value( invocation, NULL );
 }
 
@@ -1330,6 +1384,8 @@ do_set_x11_keyboard( RclLocaleDaemon *daemon,
                      GDBusMethodInvocation *invocation )
 {
   GError *error = NULL;
+  g_autofree gchar *before = rcl_read_rc_keymap(RCL_RC_KEYMAP_FILE);
+  g_autofree gchar *before_toggle = rcl_read_rc_keymap_toggle(RCL_RC_KEYMAP_TOGGLE_FILE);
 
   if (!rcl_xkb_validate(layout, model, variant, options, &error))
   {
@@ -1382,6 +1438,7 @@ do_set_x11_keyboard( RclLocaleDaemon *daemon,
   }
 
   rcl_daemon_sync_dbus_properties( daemon );
+  rcl_apply_committed_console(before, before_toggle);
   g_dbus_method_invocation_return_value( invocation, NULL );
 }
 

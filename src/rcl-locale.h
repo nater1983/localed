@@ -136,6 +136,9 @@ void rcl_daemon_sync_dbus_properties ( RclLocaleDaemon *daemon );
 #ifdef RCL_LOCALE_TESTING
 /* Inject a failure for the next matching configuration-file rename. */
 void rcl_locale_test_fail_rename_to ( const gchar *destination );
+/* Observe committed runtime requests without touching the real console. */
+guint rcl_locale_test_runtime_count(void);
+void rcl_locale_test_runtime_fail_next(void);
 #endif
 
 /*---------------------------------------------------------------------------

@@ -2,6 +2,13 @@
 
 All notable changes to `localed` are documented in this file.
 
+## [Unreleased]
+
+### Added
+- Apply successfully committed console keyboard changes through a dedicated runtime module using the fixed Slackware loadkeys executable and the active Linux VT, including optional toggle and Unicode mode.
+- Keep live reload best-effort after persistence, skip unchanged/empty/headless cases, bound the child wait and reap it on timeout; never load after failed file transactions.
+- Add a build switch for isolated daemon runs and fake-executable regression tests plus D-Bus commit/failure/no-op coverage. Preserve the existing boot-script and toggle sidecar format.
+
 ## [0.4.alpha] - 2026-11-28
 
 First alpha prerelease of the 0.4 series. This release includes the desktop

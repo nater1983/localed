@@ -200,3 +200,13 @@ test('native localectl terminal pager integration', native_localectl_python,
      args : [native_localectl_cli_script, native_localectl.full_path(), 'pager'],
      depends : native_localectl,
      timeout : 90)
+
+console_runtime_test = executable(
+  'test-console-runtime',
+  ['test-console-runtime.c', '../src/rcl-console-runtime.c',
+   '../src/rcl-keymap-validation.c'],
+  dependencies : [glib_dep, gio_dep],
+  include_directories : [config_h_inc, include_directories('../src')],
+  c_args : ['-DRCL_CONSOLE_RUNTIME_TESTING'],
+)
+test('console keymap runtime application', console_runtime_test)
