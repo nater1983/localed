@@ -29,6 +29,14 @@ All notable changes to `localed` are documented in this file.
 - Quote packaging paths, exclude local build artifacts, run the security
   checks before packaging and reject an unsafe staged PolicyKit rule.
 
+### CLI fixes
+- Preserve commas in keyboard identifiers and locale values displayed by
+  localectl status; remove only the outer GVariant punctuation.
+- Restore the existing keyboard-value allowlist in the Bash client. Abort
+  when reading an omitted keyboard property fails rather than clearing it.
+- Treat leading-dash list filters as literal strings, not grep options.
+- Add mock D-Bus client regressions without changing SetLocale semantics.
+
 ### Fixed
 - Reconnect locale1 using a fresh private system-bus connection after a bus
   restart or connection loss instead of relying on GLib's cached shared bus.

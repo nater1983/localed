@@ -102,6 +102,7 @@ meson setup \
   "${NINJA:=ninja}" $NUMJOBS || exit 1
   meson test --print-errorlogs || exit 1
   python3 ../tests/test-security-auth.py .. . || exit 1
+  python3 ../tests/test-localectl.py || exit 1
   DESTDIR="$PKG" "$NINJA" install || exit 1
 cd ..
 

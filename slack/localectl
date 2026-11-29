@@ -34,6 +34,12 @@ locale_value_is_safe() {
   [[ "$1" =~ ^[A-Za-z0-9_.@:,-]+$ ]]
 }
 
+keyboard_value_is_safe() {
+  # Match the daemon's existing ASCII allowlist and length limit.
+  local LC_ALL=C
+  [[ "$1" =~ ^[A-Za-z0-9_.+,:-]{0,256}$ ]]
+}
+
 # ---------------------------------------------------------------------------
 # Pager support
 # ---------------------------------------------------------------------------
@@ -87,7 +93,7 @@ _xkb_section() {
     }
   ' "$XKB_BASE_LST" \
     | sort -u \
-    | if [ -n "$filter" ]; then grep -iF "$filter"; else cat; fi
+    | if [ -n "$filter" ]; then grep -iF -- "$filter"; else cat; fi
 }
 
 cmd_list_x11_keymap_models() {
@@ -123,7 +129,7 @@ cmd_list_x11_keymap_variants() {
     }
   ' "$XKB_BASE_LST" \
     | sort -u \
-    | if [ -n "$filter" ]; then grep -iF "$filter"; else cat; fi \
+    | if [ -n "$filter" ]; then grep -iF -- "$filter"; else cat; fi \
     | _run_pager
 }
 
@@ -147,7 +153,7 @@ cmd_list_x11_keymap_options() {
     }
   ' "$XKB_BASE_LST" \
     | sort -u \
-    | if [ -n "$filter" ]; then grep -iF "$filter"; else cat; fi
+    | if [ -n "$filter" ]; then grep -iF -- "$filter"; else cat; fi
 }
 
 # ---------------------------------------------------------------------------
@@ -168,7 +174,7 @@ cmd_list_keymaps() {
     | xargs -I{} basename {} \
     | sed -e 's/\.map\.gz$//' -e 's/\.map$//' \
     | sort -u \
-    | if [ -n "$filter" ]; then grep -iF "$filter"; else cat; fi \
+    | if [ -n "$filter" ]; then grep -iF -- "$filter"; else cat; fi \
     | _run_pager
 }
 
@@ -186,7 +192,7 @@ cmd_list_locales() {
   fi
 
   if [ -n "$filter" ]; then
-    locale -a 2>/dev/null | grep -iF "$filter"
+    locale -a 2>/dev/null | grep -iF -- "$filter"
   else
     locale -a 2>/dev/null
   fi | _run_pager
@@ -273,12 +279,33 @@ _gdbus_get() {
     --method org.freedesktop.DBus.Properties.Get "$DBUS_IFACE" "$1" 2>/dev/null
 }
 
-# Unwrap the GVariant value returned by Properties.Get. Locale values are
-# restricted to a safe character set, and keyboard identifiers use an
-# allowlist, so the simple quote removal below cannot expose shell syntax.
+# Remove GVariant tuple punctuation without changing commas in values.
 _gdbus_value() {
-  # gdbus wraps property values in GVariant punctuation.
-  printf '%s\n' "$1" | tr -d "\\\"'<>[](),"
+  local LC_ALL=C
+  local raw="$1"
+  local scalar="^\\(<'([A-Za-z0-9_.+,:-]*)'>,\\)$"
+  if [[ "$raw" =~ $scalar ]]; then
+    printf '%s\n' "${BASH_REMATCH[1]}"
+  else
+    return 1
+  fi
+}
+
+_gdbus_locale_value() {
+  local raw="$1"
+  if [[ "$raw" == "(<@as []>,)" || "$raw" == "(<[]>,)" ]]; then
+    return 0
+  fi
+  raw="${raw#(<[}"
+  raw="${raw%]>,)}"
+  raw="${raw//\', \'/ }"
+  printf '%s\n' "$raw" | tr -d "'"
+}
+
+_gdbus_read_keyboard() {
+  local raw
+  raw=$(_gdbus_get "$1") || return 1
+  _gdbus_value "$raw"
 }
 
 _status_line() {
@@ -289,24 +316,24 @@ cmd_status() {
   require_gdbus
   local locale keymap toggle layout model variant options raw
   raw=$(_gdbus_get Locale) || die "cannot read locale1 properties; is localed running?"
-  locale=$(_gdbus_value "$raw")
+  locale=$(_gdbus_locale_value "$raw")
   _status_line "System Locale" "${locale:-n/a}"
 
   raw=$(_gdbus_get VConsoleKeymap) || die "cannot read VConsoleKeymap"
-  keymap=$(_gdbus_value "$raw")
+  keymap=$(_gdbus_value "$raw") || die "invalid VConsoleKeymap reply"
   raw=$(_gdbus_get VConsoleKeymapToggle) || die "cannot read VConsoleKeymapToggle"
-  toggle=$(_gdbus_value "$raw")
+  toggle=$(_gdbus_value "$raw") || die "invalid VConsoleKeymapToggle reply"
   _status_line "VC Keymap" "${keymap:-(unset)}"
   [ -n "$toggle" ] && _status_line "VC Keymap Tgl" "$toggle"
 
   raw=$(_gdbus_get X11Layout) || die "cannot read X11Layout"
-  layout=$(_gdbus_value "$raw")
+  layout=$(_gdbus_value "$raw") || die "invalid X11Layout reply"
   raw=$(_gdbus_get X11Model) || die "cannot read X11Model"
-  model=$(_gdbus_value "$raw")
+  model=$(_gdbus_value "$raw") || die "invalid X11Model reply"
   raw=$(_gdbus_get X11Variant) || die "cannot read X11Variant"
-  variant=$(_gdbus_value "$raw")
+  variant=$(_gdbus_value "$raw") || die "invalid X11Variant reply"
   raw=$(_gdbus_get X11Options) || die "cannot read X11Options"
-  options=$(_gdbus_value "$raw")
+  options=$(_gdbus_value "$raw") || die "invalid X11Options reply"
   _status_line "X11 Layout" "${layout:-(unset)}"
   if [ -n "$layout" ]; then
     _status_line "X11 Model" "${model:--}"
@@ -353,9 +380,9 @@ cmd_set_x11_keymap() {
   local layout="$1" model="" variant="" options=""
   # Preserve omitted fields by reading the current D-Bus properties. Explicit
   # empty arguments intentionally clear a field.
-  if [ "$#" -ge 2 ]; then model="$2"; else model=$(_gdbus_get X11Model | sed -E 's/^\(<//; s/>?,\)$//; s/^"//; s/"$//; s/^\x27//; s/\x27$//') || die "cannot read X11Model"; fi
-  if [ "$#" -ge 3 ]; then variant="$3"; else variant=$(_gdbus_get X11Variant | sed -E 's/^\(<//; s/>?,\)$//; s/^"//; s/"$//; s/^\x27//; s/\x27$//') || die "cannot read X11Variant"; fi
-  if [ "$#" -ge 4 ]; then options="$4"; else options=$(_gdbus_get X11Options | sed -E 's/^\(<//; s/>?,\)$//; s/^"//; s/"$//; s/^\x27//; s/\x27$//') || die "cannot read X11Options"; fi
+  if [ "$#" -ge 2 ]; then model="$2"; else model=$(_gdbus_read_keyboard X11Model) || die "cannot read X11Model"; fi
+  if [ "$#" -ge 3 ]; then variant="$3"; else variant=$(_gdbus_read_keyboard X11Variant) || die "cannot read X11Variant"; fi
+  if [ "$#" -ge 4 ]; then options="$4"; else options=$(_gdbus_read_keyboard X11Options) || die "cannot read X11Options"; fi
   local field
   for field in "$layout" "$model" "$variant" "$options"; do
     [ -z "$field" ] || keyboard_value_is_safe "$field" || die "invalid X11 keyboard value '$field'"
@@ -378,7 +405,7 @@ while true; do
 done
 
 case "${1:-status}" in
-  status)                 shift; cmd_status "$@" ;;
+  status)                 if [ "$#" -gt 0 ]; then shift; fi; cmd_status "$@" ;;
   list-keymaps)           shift; cmd_list_keymaps "$@" ;;
   list-locales)           shift; cmd_list_locales "$@" ;;
   set-locale)             shift; cmd_set_locale "$@" ;;
