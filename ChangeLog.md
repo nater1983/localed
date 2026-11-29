@@ -11,6 +11,7 @@ All notable changes to `localed` are documented in this file.
 - Keep duplicate-write regression coverage through authorized locale1 calls instead of the internal AccountsService setter.
 
 ### Added
+- Document the native localectl commands, local-only option compatibility, secure pager, authorization behavior, Slackware extensions, staged build and sanitizer test instructions. Update localectl(1) and localed(8) to describe the client/daemon boundary.
 - Pass the absolute staged localectl executable path to Python CLI tests and explicitly depend on the build target, avoiding relative-path failures under Meson.
 - Add real pseudo-terminal pager integration tests, including early quit, redirected output, --no-pager, dumb terminal, missing less fallback and ignored pager overrides.
 - Replace native CLI expected-failure smoke tests with exact exit-status and diagnostic assertions so crashes cannot satisfy negative tests; run the development branch in ASan/UBSan CI with less and Python installed.
