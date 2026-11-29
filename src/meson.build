@@ -38,3 +38,13 @@ file_security_test = executable(
   build_by_default : false,
 )
 test('Privileged filesystem snapshot and rollback', file_security_test)
+
+# Private D-Bus authorization regression; no host policy or config writes.
+auth_security_test = executable(
+  'test-auth-security',
+  '../tests/test-auth-security.c',
+  dependencies : localed_deps,
+  include_directories : localed_inc,
+  build_by_default : false,
+)
+test('Managed D-Bus authorization and cancellation', auth_security_test, timeout : 30)

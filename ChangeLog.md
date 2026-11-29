@@ -19,6 +19,11 @@ All notable changes to `localed` are documented in this file.
   report cleanup failures.
 - Preserve primary and rollback diagnostics when no GError receiver is
   supplied. Add isolated snapshot, ownership and rollback tests.
+- Send PolicyKit checks through the managed locale1 D-Bus connection instead
+  of a cached authority on a separate shared bus. Use unique cancellation
+  identifiers and cancel outstanding checks when retiring a registration.
+- Reject stale or disconnected authorization requests before privileged writes;
+  add an isolated mock PolicyKit denial and cancellation regression.
 
 ### Fixed
 - Reconnect locale1 using a fresh private system-bus connection after a bus
