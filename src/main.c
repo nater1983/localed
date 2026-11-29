@@ -23,8 +23,6 @@
 #include <string.h>
 #include <signal.h>
 #include <sys/types.h>
-#include <grp.h>
-#include <pwd.h>
 #include <syslog.h>
 #include <time.h>
 #include <unistd.h>
@@ -391,52 +389,7 @@ rcl_main_log_handler_cb(const gchar    *log_domain,
 
 /* ───────────────────────────────────────────── */
 
-static gboolean
-rcl_main_uid_in_privileged_group(guint64 uid)
-{
-  struct passwd *pw;
-  struct group *gr;
-  gid_t *groups;
-  int ngroups = 16;
-  gboolean found = FALSE;
-
-  pw = getpwuid((uid_t)uid);
-  gr = getgrnam(PRIVILEGED_GROUP);
-  if (!pw || !gr)
-    return FALSE;
-
-  groups = g_new(gid_t, ngroups);
-  if (getgrouplist(pw->pw_name, pw->pw_gid, groups, &ngroups) < 0)
-  {
-    groups = g_renew(gid_t, groups, ngroups);
-    if (getgrouplist(pw->pw_name, pw->pw_gid, groups, &ngroups) < 0)
-    {
-      g_free(groups);
-      return FALSE;
-    }
-  }
-
-  for (int i = 0; i < ngroups; i++)
-  {
-    if (groups[i] == gr->gr_gid)
-    {
-      found = TRUE;
-      break;
-    }
-  }
-
-  g_free(groups);
-  return found;
-}
-
-/* ───────────────────────────────────────────── */
-
-/*
- * GNOME Control Center currently writes the selected language to
- * AccountsService instead of calling locale1.SetLocale. Bridge that change
- * to localed only when the affected Unix user is already authorised by
- * Polkit for system-wide locale changes.
- */
+/* AccountsService signals describe user preferences, not authorized system changes. */
 static void
 rcl_main_accounts_properties_changed(GDBusConnection *connection,
                                     const gchar *sender_name,
@@ -455,7 +408,6 @@ rcl_main_accounts_properties_changed(GDBusConnection *connection,
   const gchar *uid_text;
   gchar *end = NULL;
   guint64 uid;
-  GError *error = NULL;
 
   if (!g_str_has_prefix(object_path, "/org/freedesktop/Accounts/User") ||
       g_strcmp0(interface_name, "org.freedesktop.DBus.Properties") != 0 ||
@@ -483,29 +435,9 @@ rcl_main_accounts_properties_changed(GDBusConnection *connection,
   if (!language[0] || !g_utf8_validate(language, -1, NULL))
     goto out;
 
-  /*
-   * PropertiesChanged does not carry the original caller's D-Bus credentials.
-   * Do not authorize AccountsService as a proxy for that caller. Restrict this
-   * asynchronous bridge to the configured privileged group; other users must
-   * call locale1.SetLocale directly so Polkit can authorize the real caller.
-   */
-  if (!rcl_main_uid_in_privileged_group(uid))
-  {
-    LOG(state, "ignoring AccountsService language change for uid %" G_GUINT64_FORMAT
-        ": user is not in privileged group '%s'",
-        uid, PRIVILEGED_GROUP);
-    goto out;
-  }
-
-  if (!rcl_locale_daemon_set_language_from_accounts(
-          RCL_LOCALE_DAEMON(state->daemon), language, &error))
-  {
-    g_warning("AccountsService locale bridge: could not apply language: %s",
-              error ? error->message : "unknown error");
-    g_clear_error(&error);
-  }
-  else
-    LOG(state, "applied AccountsService language change directly");
+  /* Never turn a user preference notification into a privileged write. */
+  LOG(state, "observed AccountsService language change for uid %" G_GUINT64_FORMAT
+      "; system locale unchanged", uid);
 
 out:
   g_clear_pointer(&language_value, g_variant_unref);

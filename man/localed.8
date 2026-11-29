@@ -209,20 +209,21 @@ for an active local session, matching upstream
 .BR systemd-localed (8)
 policy. A PolKit rule installed at
 .I /usr/share/polkit-1/rules.d/org.freedesktop.locale1.rules
-additionally grants unconditional access to members of the privileged
-group selected at build time (default
+requires administrator authentication for members of the configured privileged
+group (default
 .RB ` wheel ',
 see the
 .B privileged-group
-meson option), so desktop session tools are not prompted for a password
-on every locale or keyboard change. Group membership changes only take
-effect for new login sessions.
+meson option). Active local sessions may retain authentication temporarily;
+other sessions require administrator authentication. Other callers fall through
+to the configured PolKit policy.
 .PP
-These PolKit actions govern D-Bus callers only. The bundled
+The bundled
 .BR localectl (1)
-client bypasses D-Bus entirely and writes the underlying files
-directly; its own authorization is ordinary Unix file permissions,
-meaning it requires root for every write subcommand.
+client uses these D-Bus methods and the same authorization policy.
+AccountsService language notifications are observed only; changing a user
+language preference does not alter the system locale. System changes require
+an explicit authorized locale1 request.
 .SH FILES
 .TP
 .I /etc/locale.conf
@@ -276,8 +277,8 @@ is called.
 PolKit action declarations and default authorization requirements.
 .TP
 .I /usr/share/polkit-1/rules.d/org.freedesktop.locale1.rules
-PolKit rule granting the configured privileged group unconditional
-access to both locale1 actions.
+PolKit rule requiring administrator authentication for the configured
+privileged group for both locale1 actions.
 .SH "SEE ALSO"
 .BR localectl (1),
 .BR locale.conf (5),

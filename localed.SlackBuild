@@ -3,7 +3,9 @@
 # This SlackBuild builds localed 0.2.3.
 
 
-cd $(dirname $0) ; CWD=$(pwd)
+set -e
+cd -- "$(dirname -- "$0")"
+CWD=$(pwd -P)
 
 PRGNAM=localed
 VERSION=${VERSION:-0.2.3}
@@ -25,7 +27,6 @@ if [ ! -z "${PRINT_PACKAGE_NAME}" ]; then
 fi
 
 TMP=${TMP:-/tmp/rdlnx}
-PKG=$TMP/package-$PRGNAM
 OUTPUT=${OUTPUT:-/tmp}
 
 if [ "$ARCH" = "i586" ]; then
@@ -42,12 +43,34 @@ else
   LIBDIRSUFFIX=""
 fi
 
-set -e
+# Canonicalize before any staging or cleanup. Never use the filesystem
+# root, and never recursively copy a staging tree inside the source tree.
+TMP=$(realpath -m -- "$TMP")
+case "$TMP" in
+  /) echo "TMP must not resolve to /" >&2; exit 1 ;;
+  "$CWD"|"$CWD"/*) echo "TMP must be outside the source tree" >&2; exit 1 ;;
+esac
+mkdir -p -- "$TMP" "$OUTPUT"
+OUTPUT=$(cd -- "$OUTPUT" && pwd -P)
 
-rm -rf $PKG $TMP
-mkdir -p $TMP $PKG $OUTPUT
-cd $TMP
-cp -R $CWD/* .
+# Use a private staging directory rather than deleting a shared TMP or
+# reusing predictable package directories from another build.
+WORK=$(mktemp -d -- "$TMP/localed-build.XXXXXXXX")
+trap 'rm -rf -- "$WORK"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+PKG="$WORK/package-$PRGNAM"
+SRC="$WORK/source"
+mkdir -p -- "$PKG" "$SRC"
+find "$CWD" -mindepth 1 -maxdepth 1 \
+  ! -name '.git' \
+  ! -name 'build' \
+  ! -name 'build-*' \
+  ! -name 'meson-build' \
+  ! -name 'meson-test' \
+  ! -name 'test-config' \
+  -exec cp -R -t "$SRC" -- {} +
+cd -- "$SRC"
 
 chown -R root:root .
 find . -type f \( -perm -4000 -o -perm -2000 \) -exec chmod -s {} +
@@ -77,27 +100,43 @@ meson setup \
   -Dx11_keyboard_conf=/etc/X11/xorg.conf.d/00-keyboard.conf \
   .. || exit 1
   "${NINJA:=ninja}" $NUMJOBS || exit 1
-  DESTDIR=$PKG $NINJA install || exit 1
+  meson test --print-errorlogs || exit 1
+  python3 ../tests/test-security-auth.py .. . || exit 1
+  python3 ../tests/test-localectl.py || exit 1
+  DESTDIR="$PKG" "$NINJA" install || exit 1
 cd ..
+
+RULE="$PKG/usr/share/polkit-1/rules.d/org.freedesktop.locale1.rules"
+if [ ! -f "$RULE" ] || grep -Eq 'polkit\.Result\.YES\b' "$RULE"; then
+  echo "Missing or unsafe locale1 authorization rule in package staging area" >&2
+  exit 1
+fi
 
 # localectl is installed by meson (install_data).
 
-find $PKG | xargs file | grep -e "executable" -e "shared object" | grep ELF | cut -f 1 -d : | xargs strip --strip-unneeded 2> /dev/null || true
-
-find $PKG/usr/man -type f -exec gzip -9 {} \+
-for i in $( find $PKG/usr/man -type l ) ; do
-  ln -s $( readlink $i ).gz $i.gz
-  rm $i
+find "$PKG" -type f -print0 |
+while IFS= read -r -d '' file_path; do
+  if file -b "$file_path" | grep -qE 'ELF .* (executable|shared object)'; then
+    strip --strip-unneeded "$file_path" 2>/dev/null || true
+  fi
 done
 
-mkdir -p $PKG/usr/doc/$PRGNAM-$VERSION
-cp -a README.md AUTHORS ChangeLog.md COPYING $PKG/usr/doc/$PRGNAM-$VERSION 2>/dev/null || true
-cat $CWD/$PRGNAM.SlackBuild > $PKG/usr/doc/$PRGNAM-"$VERSION"/$PRGNAM.SlackBuild
+find "$PKG/usr/man" -type f -exec gzip -9 {} +
+find "$PKG/usr/man" -type l -print0 |
+while IFS= read -r -d '' link_path; do
+  target=$(readlink -- "$link_path")
+  ln -s -- "$target.gz" "$link_path.gz"
+  rm -- "$link_path"
+done
 
-mkdir -p $PKG/install
-cat $CWD/slack/slack-desc > $PKG/install/slack-desc
+mkdir -p "$PKG/usr/doc/$PRGNAM-$VERSION"
+cp -a README.md AUTHORS ChangeLog.md COPYING "$PKG/usr/doc/$PRGNAM-$VERSION" 2>/dev/null || true
+cat "$CWD/$PRGNAM.SlackBuild" > "$PKG/usr/doc/$PRGNAM-$VERSION/$PRGNAM.SlackBuild"
 
-cd $PKG
-/sbin/makepkg -l y -c n $OUTPUT/$PRGNAM-$VERSION-$ARCH-$BUILD$TAG.$PKGTYPE
+mkdir -p "$PKG/install"
+cat "$CWD/slack/slack-desc" > "$PKG/install/slack-desc"
+
+cd -- "$PKG"
+/sbin/makepkg -l y -c n "$OUTPUT/$PRGNAM-$VERSION-$ARCH-$BUILD$TAG.$PKGTYPE"
 sleep 1
-sbopkglint $OUTPUT/$PRGNAM-$VERSION-$ARCH-$BUILD$TAG.$PKGTYPE
+sbopkglint "$OUTPUT/$PRGNAM-$VERSION-$ARCH-$BUILD$TAG.$PKGTYPE"

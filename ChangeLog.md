@@ -4,6 +4,39 @@ All notable changes to `localed` are documented in this file.
 
 ## [0.2.3] - Unreleased
 
+### Security
+- Backport administrator authentication for the configured privileged group:
+  active local sessions may retain authentication; other sessions require
+  administrator authentication. Keep the installed vendor rule path.
+- Make AccountsService language monitoring observation-only. Remove the
+  internal privileged locale setter and group-membership bypass. System
+  locale updates require explicit authorized locale1 requests.
+- Add source, policy and staged installation-manifest regression checks.
+- Read configuration snapshots and metadata through the same descriptor;
+  reject pathname replacement, concurrent modification and nonregular files.
+- Restore rollback contents, ownership and permissions through a sibling
+  temporary descriptor before atomic replacement. Check close errors and
+  report cleanup failures.
+- Preserve primary and rollback diagnostics when no GError receiver is
+  supplied. Add isolated snapshot, ownership and rollback tests.
+- Send PolicyKit checks through the managed locale1 D-Bus connection instead
+  of a cached authority on a separate shared bus. Use unique cancellation
+  identifiers and cancel outstanding checks when retiring a registration.
+- Reject stale or disconnected authorization requests before privileged writes;
+  add an isolated mock PolicyKit denial and cancellation regression.
+- Isolate SlackBuild staging in a fresh private directory. Never delete the
+  shared TMP directory; reject root aliases and staging inside the source tree.
+- Quote packaging paths, exclude local build artifacts, run the security
+  checks before packaging and reject an unsafe staged PolicyKit rule.
+
+### CLI fixes
+- Preserve commas in keyboard identifiers and locale values displayed by
+  localectl status; remove only the outer GVariant punctuation.
+- Restore the existing keyboard-value allowlist in the Bash client. Abort
+  when reading an omitted keyboard property fails rather than clearing it.
+- Treat leading-dash list filters as literal strings, not grep options.
+- Add mock D-Bus client regressions without changing SetLocale semantics.
+
 ### Fixed
 - Reconnect locale1 using a fresh private system-bus connection after a bus
   restart or connection loss instead of relying on GLib's cached shared bus.

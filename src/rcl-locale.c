@@ -21,6 +21,7 @@
 #include "config.h"
 
 #include <errno.h>
+#include <fcntl.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -30,7 +31,6 @@
 #include <glib/gstdio.h>
 #include <glib-object.h>
 #include <glib/gi18n-lib.h>
-#include <polkit/polkit.h>
 
 #include "rcl-locale.h"
 #include "rcl-file-utils.h"
@@ -87,10 +87,7 @@ struct _RclLocaleDaemonPrivate
   guint             registration_id;
   gboolean          debug;
 
-  /* Cached PolKit authority handle, fetched once at startup.  The blocking
-     part of authorisation (the agent dialog) is driven asynchronously so it
-     never stalls the single-threaded main loop. */
-  PolkitAuthority  *authority;
+  /* Each registration owns its authorization cancellation session. */
   GCancellable     *auth_cancellable;
 
   /* Cached property values.  Refreshed by rcl_daemon_sync_dbus_properties(). */
@@ -111,6 +108,8 @@ typedef struct
   gchar   *contents;
   gsize    length;
   mode_t   mode;
+  uid_t    uid;
+  gid_t    gid;
   gboolean existed;
 } RclFileSnapshot;
 
@@ -123,39 +122,180 @@ rcl_file_snapshot_clear( RclFileSnapshot *snapshot )
 }
 
 static gboolean
-rcl_file_snapshot_take( RclFileSnapshot *snapshot,
-                        const gchar *path, GError **error )
+rcl_file_snapshot_take ( RclFileSnapshot *snapshot,
+                         const gchar *path,
+                         GError **error )
 {
-  GError *local_error = NULL;
-  GStatBuf st;
+  GStatBuf st, st_after;
+  GString *contents;
+  gchar buffer[8192];
+  int fd;
+  gboolean ok = FALSE;
+
+  g_return_val_if_fail( snapshot != NULL, FALSE );
+  g_return_val_if_fail( path != NULL, FALSE );
 
   memset( snapshot, 0, sizeof(*snapshot) );
   snapshot->path = g_strdup( path );
-  if( !g_file_get_contents( path, &snapshot->contents,
-                            &snapshot->length, &local_error ) )
+
+  /*
+   * Open once and obtain metadata from that descriptor.  A separate
+   * path-based stat after reading could describe a replacement inode if
+   * another process atomically replaced the configuration file meanwhile.
+   */
+  fd = open( path, O_RDONLY | O_CLOEXEC | O_NONBLOCK );
+  if( fd < 0 )
   {
-    if( g_error_matches( local_error, G_FILE_ERROR, G_FILE_ERROR_NOENT ) )
+    int saved_errno = errno;
+
+    if( saved_errno == ENOENT )
     {
-      g_clear_error( &local_error );
-      snapshot->existed = FALSE;
-      return TRUE;
+      /*
+       * Confirm that the path is still absent.  It may have been created
+       * between the failed open() and this check.
+       */
+      if( g_stat( path, &st ) == 0 )
+      {
+        g_set_error( error, G_IO_ERROR, G_IO_ERROR_BUSY,
+                     _("file %s appeared while its snapshot was being opened"),
+                     path );
+        rcl_file_snapshot_clear( snapshot );
+        return FALSE;
+      }
+
+      if( errno == ENOENT )
+      {
+        snapshot->existed = FALSE;
+        return TRUE;
+      }
+
+      saved_errno = errno;
     }
-    g_prefix_error( &local_error, "snapshot %s: ", path );
-    g_propagate_error( error, local_error );
+
+    g_set_error( error, G_IO_ERROR, g_io_error_from_errno(saved_errno),
+                 _("open snapshot %s: %s"), path, g_strerror(saved_errno) );
     rcl_file_snapshot_clear( snapshot );
     return FALSE;
   }
 
-  if( g_stat( path, &st ) != 0 )
+  if( fstat( fd, &st ) != 0 )
   {
     g_set_error( error, G_IO_ERROR, g_io_error_from_errno(errno),
-                 "stat %s: %s", path, g_strerror(errno) );
-    rcl_file_snapshot_clear( snapshot );
-    return FALSE;
+                 _("stat snapshot %s: %s"), path, g_strerror(errno) );
+    goto out;
   }
+
+  if( !S_ISREG(st.st_mode) )
+  {
+    g_set_error( error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT,
+                 _("snapshot %s is not a regular file"), path );
+    goto out;
+  }
+
+  contents = g_string_sized_new( 0 );
+  for( ;; )
+  {
+    ssize_t n = read( fd, buffer, sizeof(buffer) );
+
+    if( n < 0 && errno == EINTR )
+      continue;
+
+    if( n < 0 )
+    {
+      g_set_error( error, G_IO_ERROR, g_io_error_from_errno(errno),
+                   _("read snapshot %s: %s"), path, g_strerror(errno) );
+      g_string_free( contents, TRUE );
+      goto out;
+    }
+
+    if( n == 0 )
+      break;
+
+    g_string_append_len( contents, buffer, n );
+  }
+
+  /*
+   * Verify that the pathname still resolves to the opened inode.  fstat()
+   * describes the original descriptor even if another process atomically
+   * replaces the path while the read is in progress.
+   */
+  {
+    GStatBuf path_after;
+
+    if( g_stat( path, &path_after ) != 0 )
+    {
+      int saved_errno = errno;
+
+      if( saved_errno == ENOENT )
+        g_set_error( error, G_IO_ERROR, G_IO_ERROR_BUSY,
+                     _("file %s was removed while its snapshot was being read"),
+                     path );
+      else
+        g_set_error( error, G_IO_ERROR, g_io_error_from_errno(saved_errno),
+                     _("stat snapshot path %s: %s"),
+                     path, g_strerror(saved_errno) );
+
+      g_string_free( contents, TRUE );
+      goto out;
+    }
+
+    if( st.st_dev != path_after.st_dev || st.st_ino != path_after.st_ino )
+    {
+      g_set_error( error, G_IO_ERROR, G_IO_ERROR_BUSY,
+                   _("file %s was replaced while its snapshot was being read"),
+                   path );
+      g_string_free( contents, TRUE );
+      goto out;
+    }
+  }
+
+  /*
+   * Reject in-place modifications during the read.  The pathname check
+   * above handles atomic replacement; this comparison catches writes to the
+   * opened inode itself.
+   */
+  if( fstat( fd, &st_after ) != 0 )
+  {
+    g_set_error( error, G_IO_ERROR, g_io_error_from_errno(errno),
+                 _("re-stat snapshot %s: %s"), path, g_strerror(errno) );
+    g_string_free( contents, TRUE );
+    goto out;
+  }
+
+  if( st.st_dev != st_after.st_dev ||
+      st.st_ino != st_after.st_ino ||
+      st.st_size != st_after.st_size ||
+      st.st_mtim.tv_sec != st_after.st_mtim.tv_sec ||
+      st.st_mtim.tv_nsec != st_after.st_mtim.tv_nsec ||
+      st.st_ctim.tv_sec != st_after.st_ctim.tv_sec ||
+      st.st_ctim.tv_nsec != st_after.st_ctim.tv_nsec )
+  {
+    g_set_error( error, G_IO_ERROR, G_IO_ERROR_BUSY,
+                 _("file %s changed while its snapshot was being read"), path );
+    g_string_free( contents, TRUE );
+    goto out;
+  }
+
+  snapshot->length = contents->len;
+  snapshot->contents = g_string_free( contents, FALSE );
   snapshot->mode = st.st_mode & 07777;
+  snapshot->uid = st.st_uid;
+  snapshot->gid = st.st_gid;
   snapshot->existed = TRUE;
-  return TRUE;
+  ok = TRUE;
+
+out:
+  if( close( fd ) != 0 && ok )
+  {
+    g_set_error( error, G_IO_ERROR, g_io_error_from_errno(errno),
+                 _("close snapshot %s: %s"), path, g_strerror(errno) );
+    ok = FALSE;
+  }
+
+  if( !ok )
+    rcl_file_snapshot_clear( snapshot );
+
+  return ok;
 }
 
 static gboolean
@@ -187,14 +327,43 @@ rcl_file_snapshot_restore( const RclFileSnapshot *snapshot, GError **error )
     g_free( temporary_path );
     return FALSE;
   }
-  close( fd );
-
-  ok = g_file_set_contents( temporary_path, snapshot->contents,
-                            (gssize)snapshot->length, error );
-  if( ok && g_chmod( temporary_path, snapshot->mode ) != 0 )
+  ok = TRUE;
+  for( gsize offset = 0; offset < snapshot->length; )
+  {
+    gsize chunk = MIN(snapshot->length - offset, (gsize)G_MAXSSIZE);
+    ssize_t n = write( fd, snapshot->contents + offset, chunk );
+    if( n < 0 && errno == EINTR )
+      continue;
+    if( n <= 0 )
+    {
+      int saved_errno = n < 0 ? errno : EIO;
+      g_set_error( error, G_IO_ERROR, g_io_error_from_errno(saved_errno),
+                   "write rollback file for %s: %s",
+                   snapshot->path, g_strerror(saved_errno) );
+      ok = FALSE;
+      break;
+    }
+    offset += (gsize)n;
+  }
+  /* chown can clear special mode bits; restore mode afterwards. */
+  if( ok && fchown( fd, snapshot->uid, snapshot->gid ) != 0 )
+  {
+    g_set_error( error, G_IO_ERROR, g_io_error_from_errno(errno),
+                 "restore ownership on %s: %s",
+                 snapshot->path, g_strerror(errno) );
+    ok = FALSE;
+  }
+  if( ok && fchmod( fd, snapshot->mode ) != 0 )
   {
     g_set_error( error, G_IO_ERROR, g_io_error_from_errno(errno),
                  "restore permissions on %s: %s",
+                 snapshot->path, g_strerror(errno) );
+    ok = FALSE;
+  }
+  if( close( fd ) != 0 && ok )
+  {
+    g_set_error( error, G_IO_ERROR, g_io_error_from_errno(errno),
+                 "close rollback file for %s: %s",
                  snapshot->path, g_strerror(errno) );
     ok = FALSE;
   }
@@ -206,8 +375,9 @@ rcl_file_snapshot_restore( const RclFileSnapshot *snapshot, GError **error )
     ok = FALSE;
   }
 
-  if( !ok )
-    g_unlink( temporary_path );
+  if( !ok && g_unlink( temporary_path ) != 0 && errno != ENOENT )
+    g_warning( "could not remove rollback temporary file %s: %s",
+               temporary_path, g_strerror(errno) );
   g_free( temporary_path );
   return ok;
 }
@@ -219,18 +389,37 @@ rcl_report_rollback_failure( GError **error, GError *rollback_error )
     return;
   if( error && *error )
   {
+    GQuark domain = (*error)->domain;
+    gint code = (*error)->code;
     gchar *message = g_strdup_printf( "%s (rollback also failed: %s)",
                                       (*error)->message,
                                       rollback_error->message );
     g_clear_error( error );
-    g_set_error_literal( error, G_IO_ERROR, G_IO_ERROR_FAILED, message );
+    g_set_error_literal( error, domain, code, message );
     g_free( message );
     g_error_free( rollback_error );
   }
   else if( error )
     g_propagate_error( error, rollback_error );
   else
+  {
+    g_warning( "%s", rollback_error->message );
     g_error_free( rollback_error );
+  }
+}
+
+static void
+rcl_report_write_failure( GError **error, GError *write_error )
+{
+  if( !write_error )
+    return;
+  if( error )
+    g_propagate_error( error, write_error );
+  else
+  {
+    g_warning( "%s", write_error->message );
+    g_error_free( write_error );
+  }
 }
 
 
@@ -1534,13 +1723,86 @@ typedef struct
   gchar   *x11_options;
 
   gboolean convert;       /* shared by the two keyboard ops */
+  GDBusConnection *auth_connection;
+  gchar *cancellation_id;
+  gulong cancel_handler_id;
 } AuthCtx;
+
+typedef struct
+{
+  GDBusConnection *connection;
+  gchar *cancellation_id;
+} AuthCancelData;
+
+static void
+auth_cancel_data_free( gpointer user_data )
+{
+  AuthCancelData *data = user_data;
+
+  g_clear_object( &data->connection );
+  g_free( data->cancellation_id );
+  g_free( data );
+}
+
+static void
+on_cancel_authorization_done( GObject *source,
+                              GAsyncResult *result,
+                              gpointer user_data )
+{
+  GError *error = NULL;
+  GVariant *reply;
+
+  reply = g_dbus_connection_call_finish( G_DBUS_CONNECTION(source),
+                                         result, &error );
+  if( reply )
+    g_variant_unref( reply );
+  else if( error )
+  {
+    g_debug( "PolicyKit cancellation request could not be delivered: %s",
+             error->message );
+    g_clear_error( &error );
+  }
+}
+
+static void
+on_auth_cancelled( GCancellable *cancellable, gpointer user_data )
+{
+  AuthCancelData *data = user_data;
+
+  /*
+   * CancelCheckAuthorization is best-effort. The local GDBus call is also
+   * cancelled, and its completion path independently prevents a cancelled
+   * request from applying any privileged change.
+   */
+  g_dbus_connection_call(
+    data->connection,
+    "org.freedesktop.PolicyKit1",
+    "/org/freedesktop/PolicyKit1/Authority",
+    "org.freedesktop.PolicyKit1.Authority",
+    "CancelCheckAuthorization",
+    g_variant_new( "(s)", data->cancellation_id ),
+    NULL, /* CancelCheckAuthorization has no output arguments. */
+    G_DBUS_CALL_FLAGS_NONE,
+    -1,
+    NULL,
+    on_cancel_authorization_done,
+    NULL );
+}
 
 static void
 auth_ctx_free( AuthCtx *ctx )
 {
   if( !ctx )
     return;
+
+  if( ctx->cancellable && ctx->cancel_handler_id )
+  {
+    g_cancellable_disconnect( ctx->cancellable, ctx->cancel_handler_id );
+    ctx->cancel_handler_id = 0;
+  }
+
+  g_clear_object( &ctx->auth_connection );
+  g_free( ctx->cancellation_id );
   g_clear_object( &ctx->daemon );
   g_clear_object( &ctx->invocation );
   g_clear_object( &ctx->cancellable );
@@ -1553,6 +1815,7 @@ auth_ctx_free( AuthCtx *ctx )
   g_free( ctx->x11_options );
   g_free( ctx );
 }
+
 
 /* ---- operation handlers: run only after a successful authorisation ---- */
 
@@ -1582,8 +1845,7 @@ rcl_write_locale_files( const gchar *const *known_keys,
   goto out;
 
 fail:
-  if( error ) g_propagate_error( error, write_error );
-  else g_clear_error( &write_error );
+  rcl_report_write_failure( error, write_error );
 out:
   rcl_file_snapshot_clear( &sh );
   rcl_file_snapshot_clear( &csh );
@@ -1615,8 +1877,7 @@ rcl_write_vconsole_files( const gchar *keymap, const gchar *keymap_toggle,
   goto out;
 
 fail:
-  if( error ) g_propagate_error( error, write_error );
-  else g_clear_error( &write_error );
+  rcl_report_write_failure( error, write_error );
 out:
   rcl_file_snapshot_clear( &keymap_snapshot );
   rcl_file_snapshot_clear( &toggle_snapshot );
@@ -1650,8 +1911,7 @@ rcl_write_x11_vconsole_files( const gchar *layout, const gchar *model,
   ok = TRUE;
   goto out;
 fail:
-  if( error ) g_propagate_error( error, write_error );
-  else g_clear_error( &write_error );
+  rcl_report_write_failure( error, write_error );
 out:
   rcl_file_snapshot_clear( &x11 );
   rcl_file_snapshot_clear( &vc );
@@ -1691,8 +1951,7 @@ rollback:
   if( keymap_written && !rcl_file_snapshot_restore( &vc, &rollback_error ) )
     rcl_report_rollback_failure( &write_error, rollback_error );
 fail:
-  if( error ) g_propagate_error( error, write_error );
-  else g_clear_error( &write_error );
+  rcl_report_write_failure( error, write_error );
 out:
   rcl_file_snapshot_clear( &vc );
   rcl_file_snapshot_clear( &toggle );
@@ -1881,47 +2140,6 @@ do_set_locale( RclLocaleDaemon *daemon, gchar **locale,
   g_dbus_method_invocation_return_value( invocation, NULL );
 }
 
-/*
- * Apply a GNOME AccountsService language update without making a recursive
- * D-Bus call to our own locale1 service. The bridge in main.c has already
- * checked the affected user's membership in PRIVILEGED_GROUP.
- *
- * Match SetLocale semantics: replace the system locale assignments with LANG,
- * and apply the same LANGUAGE fallback when the selected value has a mapping.
- */
-gboolean
-rcl_locale_daemon_set_language_from_accounts( RclLocaleDaemon *daemon,
-                                              const gchar *language,
-                                              GError **error )
-{
-  const gchar *known_keys[3] = { "LANG", NULL, NULL };
-  const gchar *new_values[3] = { language, NULL, NULL };
-  const gchar *fallback;
-
-  if (!language || !rcl_locale_value_is_safe(language))
-  {
-    g_set_error_literal(error, G_DBUS_ERROR, G_DBUS_ERROR_INVALID_ARGS,
-                        "Invalid locale value from AccountsService");
-    return FALSE;
-  }
-
-  fallback = rcl_find_language_fallback(language);
-  if (fallback)
-  {
-    known_keys[1] = "LANGUAGE";
-    new_values[1] = fallback;
-  }
-
-  if (!rcl_write_locale_files(known_keys, new_values, error))
-  {
-    rcl_daemon_sync_dbus_properties(daemon);
-    return FALSE;
-  }
-
-  rcl_daemon_sync_dbus_properties(daemon);
-  return TRUE;
-}
-
 static void
 do_set_vconsole_keyboard( RclLocaleDaemon *daemon,
                           const gchar *keymap, const gchar *keymap_toggle,
@@ -2051,21 +2269,25 @@ do_set_x11_keyboard( RclLocaleDaemon *daemon,
   g_dbus_method_invocation_return_value( invocation, NULL );
 }
 
-/* ---- async authorisation callback ---- */
+/* ---- asynchronous PolicyKit D-Bus authorization ---- */
 
 static void
 on_check_done( GObject *source, GAsyncResult *res, gpointer user_data )
 {
-  AuthCtx                   *ctx    = user_data;
-  PolkitAuthorizationResult *result;
-  GError                    *error  = NULL;
+  AuthCtx  *ctx = user_data;
+  GVariant *reply;
+  GVariant *details = NULL;
+  GError   *error = NULL;
+  gboolean  authorized = FALSE;
+  gboolean  challenge = FALSE;
 
-  result = polkit_authority_check_authorization_finish(
-             POLKIT_AUTHORITY(source), res, &error );
+  reply = g_dbus_connection_call_finish( G_DBUS_CONNECTION(source),
+                                         res, &error );
 
-  if( !result )
+  if( !reply )
   {
-    if( g_cancellable_is_cancelled( ctx->cancellable ) )
+    if( g_cancellable_is_cancelled( ctx->cancellable ) ||
+        (ctx->auth_connection && g_dbus_connection_is_closed(ctx->auth_connection)) )
       g_dbus_method_invocation_return_dbus_error(
         ctx->invocation,
         "org.freedesktop.DBus.Error.Disconnected",
@@ -2078,14 +2300,17 @@ on_check_done( GObject *source, GAsyncResult *res, gpointer user_data )
     return;
   }
 
+  g_variant_get( reply, "((bb@a{ss}))", &authorized, &challenge, &details );
+  g_variant_unref( details );
+  g_variant_unref( reply );
+
   /*
-   * A successful PolicyKit reply may already be queued when shutdown cancels
-   * the request. Check this request's retained session cancellable before
-   * applying any privileged configuration change.
+   * Cancellation can race with a successful PolicyKit reply. Check the
+   * daemon-session cancellable before performing any privileged file update.
    */
-  if( g_cancellable_is_cancelled( ctx->cancellable ) )
+  if( g_cancellable_is_cancelled( ctx->cancellable ) ||
+        (ctx->auth_connection && g_dbus_connection_is_closed(ctx->auth_connection)) )
   {
-    g_object_unref( result );
     g_dbus_method_invocation_return_dbus_error(
       ctx->invocation,
       "org.freedesktop.DBus.Error.Disconnected",
@@ -2094,28 +2319,21 @@ on_check_done( GObject *source, GAsyncResult *res, gpointer user_data )
     return;
   }
 
-  if( !polkit_authorization_result_get_is_authorized( result ) )
+  if( !authorized )
   {
-    /* Distinguish "authentication required but not yet provided" from a hard
-     * denial.  When is_challenge is TRUE the caller passed interactive=FALSE
-     * but the policy requires interaction; the correct D-Bus error tells the
-     * client to retry with interactive=TRUE (e.g. to raise an agent dialog).
-     * Without this check both cases collapse to AUTH_FAILED, preventing GUI
-     * clients from retrying with a password prompt. */
-  if( polkit_authorization_result_get_is_challenge( result ) )
+    if( challenge )
       g_dbus_method_invocation_return_dbus_error(
-      ctx->invocation,
-      "org.freedesktop.DBus.Error.InteractiveAuthorizationRequired",
-      "Authentication is required to perform the requested action" );
+        ctx->invocation,
+        "org.freedesktop.DBus.Error.InteractiveAuthorizationRequired",
+        "Authentication is required to perform the requested action" );
     else
-      g_dbus_method_invocation_return_error( ctx->invocation,
-        G_DBUS_ERROR, G_DBUS_ERROR_AUTH_FAILED,
+      g_dbus_method_invocation_return_error(
+        ctx->invocation, G_DBUS_ERROR, G_DBUS_ERROR_AUTH_FAILED,
         "Not authorised to perform the requested action" );
-    g_object_unref( result );
+
     auth_ctx_free( ctx );
     return;
   }
-  g_object_unref( result );
 
   switch( ctx->op )
   {
@@ -2136,33 +2354,34 @@ on_check_done( GObject *source, GAsyncResult *res, gpointer user_data )
   auth_ctx_free( ctx );
 }
 
-/* ---- async authorisation starter (takes ownership of ctx) ---- */
+/* ---- asynchronous PolicyKit authorization starter ---- */
 
 static void
 check_polkit_async( AuthCtx *ctx, const gchar *action_id, gboolean interactive )
 {
-  RclLocaleDaemonPrivate        *priv = ctx->daemon->priv;
-  PolkitSubject                 *subject;
-  PolkitCheckAuthorizationFlags  flags;
-  const gchar                   *sender;
+  RclLocaleDaemonPrivate *priv = ctx->daemon->priv;
+  GVariantBuilder subject_details;
+  GVariantBuilder details;
+  GVariant *parameters;
+  AuthCancelData *cancel_data;
+  const gchar *sender;
+  guint flags;
 
-  /* Acquire the authority handle lazily if the startup fetch failed.  This
-     is a fast, non-interactive call (it only connects to polkitd). */
-  if( priv->authority == NULL )
+  if( !priv->connection || !priv->auth_cancellable ||
+      g_dbus_connection_is_closed(priv->connection) ||
+      g_dbus_method_invocation_get_connection(ctx->invocation) != priv->connection )
   {
-    GError *err = NULL;
-    priv->authority = polkit_authority_get_sync( NULL, &err );
-    if( priv->authority == NULL )
-    {
-      g_dbus_method_invocation_return_gerror( ctx->invocation, err );
-      g_error_free( err );
-      auth_ctx_free( ctx );
-      return;
-    }
+    g_dbus_method_invocation_return_dbus_error(
+      ctx->invocation,
+      "org.freedesktop.DBus.Error.Disconnected",
+      "System bus connection is unavailable" );
+    auth_ctx_free( ctx );
+    return;
   }
 
   ctx->cancellable = g_object_ref( priv->auth_cancellable );
-  if( g_cancellable_is_cancelled( ctx->cancellable ) )
+  if( g_cancellable_is_cancelled( ctx->cancellable ) ||
+        (ctx->auth_connection && g_dbus_connection_is_closed(ctx->auth_connection)) )
   {
     g_dbus_method_invocation_return_dbus_error(
       ctx->invocation,
@@ -2172,17 +2391,57 @@ check_polkit_async( AuthCtx *ctx, const gchar *action_id, gboolean interactive )
     return;
   }
 
-  sender  = g_dbus_method_invocation_get_sender( ctx->invocation );
-  subject = polkit_system_bus_name_new( sender );
-  flags   = interactive
-              ? POLKIT_CHECK_AUTHORIZATION_FLAGS_ALLOW_USER_INTERACTION
-              : POLKIT_CHECK_AUTHORIZATION_FLAGS_NONE;
+  sender = g_dbus_method_invocation_get_sender( ctx->invocation );
 
-  polkit_authority_check_authorization(
-    priv->authority, subject, action_id, NULL, flags,
-    ctx->cancellable, on_check_done, ctx );
+  g_variant_builder_init( &subject_details, G_VARIANT_TYPE("a{sv}") );
+  g_variant_builder_add( &subject_details, "{sv}", "name",
+                         g_variant_new_string(sender) );
 
-  g_object_unref( subject );
+  g_variant_builder_init( &details, G_VARIANT_TYPE("a{ss}") );
+
+  flags = interactive ? 1u : 0u; /* AllowUserInteraction */
+
+  ctx->auth_connection = g_object_ref( priv->connection );
+  ctx->cancellation_id = g_uuid_string_random();
+
+  parameters = g_variant_new(
+    "((s@a{sv})s@a{ss}us)",
+    "system-bus-name",
+    g_variant_builder_end( &subject_details ),
+    action_id,
+    g_variant_builder_end( &details ),
+    flags,
+    ctx->cancellation_id );
+
+  /*
+   * Queue CheckAuthorization before connecting the cancellation handler.
+   * If the cancellable is already cancelled, g_cancellable_connect() invokes
+   * the handler immediately; queuing the check first preserves D-Bus message
+   * order so CancelCheckAuthorization cannot overtake its own request.
+   */
+  g_dbus_connection_call(
+    ctx->auth_connection,
+    "org.freedesktop.PolicyKit1",
+    "/org/freedesktop/PolicyKit1/Authority",
+    "org.freedesktop.PolicyKit1.Authority",
+    "CheckAuthorization",
+    parameters,
+    G_VARIANT_TYPE( "((bba{ss}))" ),
+    G_DBUS_CALL_FLAGS_NONE,
+    -1,
+    ctx->cancellable,
+    on_check_done,
+    ctx );
+
+  cancel_data = g_new0( AuthCancelData, 1 );
+  cancel_data->connection = g_object_ref( ctx->auth_connection );
+  cancel_data->cancellation_id = g_strdup( ctx->cancellation_id );
+
+  ctx->cancel_handler_id =
+    g_cancellable_connect( ctx->cancellable,
+                           G_CALLBACK(on_auth_cancelled),
+                           cancel_data,
+                           auth_cancel_data_free );
 }
 
 /* --------------------------------------------------------------------------
@@ -2386,19 +2645,6 @@ rcl_daemon_startup( RclDaemon *daemon, GDBusConnection *connection )
 
   rcl_daemon_sync_dbus_properties( self );
 
-  /* Acquire the PolKit authority once up front.  This is non-interactive and
-     fast; if polkitd is not reachable yet we retry lazily on first use. */
-  {
-    GError *pk_error = NULL;
-    priv->authority = polkit_authority_get_sync( NULL, &pk_error );
-    if( priv->authority == NULL )
-    {
-      g_warning( "Could not acquire PolKit authority at startup: %s",
-                 pk_error ? pk_error->message : "(unknown)" );
-      g_clear_error( &pk_error );
-    }
-  }
-
   g_debug( "localed D-Bus object registered at /org/freedesktop/locale1" );
   return TRUE;
 }
@@ -2425,14 +2671,13 @@ rcl_daemon_shutdown( RclDaemon *daemon )
   }
 
   /*
-   * Cancel outstanding authorization checks before releasing the authority.
+   * Cancel outstanding authorization checks for this registration.
    * Their callbacks retain the session cancellable and cannot apply changes
    * after this daemon registration has been retired.
    */
   if( priv->auth_cancellable )
     g_cancellable_cancel( priv->auth_cancellable );
   g_clear_object( &priv->auth_cancellable );
-  g_clear_object( &priv->authority );
 }
 
 void
@@ -2450,21 +2695,7 @@ rcl_locale_daemon_finalize( GObject *object )
 {
   RclLocaleDaemonPrivate *priv = RCL_LOCALE_DAEMON(object)->priv;
 
-  /* Guard against finalization without an explicit rcl_daemon_shutdown() call
-   * (e.g. on a startup error path).  Unregistering an already-unregistered
-   * object is a no-op, and g_clear_object on a NULL pointer is safe. */
-  if( priv->connection && priv->registration_id > 0 )
-  {
-    g_dbus_connection_unregister_object( priv->connection,
-                                         priv->registration_id );
-    priv->registration_id = 0;
-  }
-  g_clear_object( &priv->connection );
-
-  if( priv->auth_cancellable )
-    g_cancellable_cancel( priv->auth_cancellable );
-  g_clear_object( &priv->auth_cancellable );
-  g_clear_object( &priv->authority );
+  rcl_daemon_shutdown( RCL_DAEMON(object) );
 
   g_strfreev( priv->locale );
   g_free( priv->vconsole_keymap );
