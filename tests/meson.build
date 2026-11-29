@@ -114,6 +114,8 @@ native_localectl_dbus_test = executable(
 )
 
 test('native localectl typed D-Bus requests', native_localectl_dbus_test,
+     env : ['RCL_TEST_LOCALECTL=' + native_localectl.full_path()],
+     depends : native_localectl,
      timeout : 30)
 
 native_localectl_locale_test = executable(

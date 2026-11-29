@@ -17,6 +17,9 @@ main(int argc, char **argv)
     gboolean version = FALSE;
     gboolean interactive = TRUE;
     gboolean no_pager = FALSE;
+    gboolean full = FALSE;
+    g_autofree gchar *host = NULL;
+    g_autofree gchar *machine = NULL;
     gboolean convert = TRUE;
     gboolean update = FALSE;
     gboolean unset;
@@ -28,6 +31,12 @@ main(int argc, char **argv)
           &interactive, N_("Do not ask for authentication"), NULL },
         { "no-convert", 0, G_OPTION_FLAG_REVERSE, G_OPTION_ARG_NONE,
           &convert, N_("Do not convert between console and X11 keymaps"), NULL },
+        { "full", 'l', 0, G_OPTION_ARG_NONE, &full,
+          N_("Show full values (the default; never truncated)"), NULL },
+        { "host", 'H', 0, G_OPTION_ARG_STRING, &host,
+          N_("Remote host (not supported)"), N_("HOST") },
+        { "machine", 'M', 0, G_OPTION_ARG_STRING, &machine,
+          N_("Local container (not supported)"), N_("MACHINE") },
         { "no-pager", 0, 0, G_OPTION_ARG_NONE, &no_pager,
           N_("Do not use a pager (development client prints directly)"), NULL },
         { NULL }
@@ -63,6 +72,14 @@ main(int argc, char **argv)
     if (!g_option_context_parse(context, &argc, &argv, &error))
         goto fail;
 
+    /* Fail closed: never silently run a remote request on this host. */
+    if (host != NULL || machine != NULL) {
+        g_printerr("localectl: %s\n",
+                   _("Remote hosts and container machines are not supported"));
+        return EXIT_FAILURE;
+    }
+
+    /* Status and lists already emit complete values regardless of width. */
     if (version) {
         g_print("localectl %s\n", PACKAGE_VERSION);
         return EXIT_SUCCESS;

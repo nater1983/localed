@@ -11,6 +11,8 @@ All notable changes to `localed` are documented in this file.
 - Keep duplicate-write regression coverage through authorized locale1 calls instead of the internal AccountsService setter.
 
 ### Added
+- Accept upstream -l/--full (native output is already untruncated), and explicitly reject unsupported -H/--host and -M/--machine requests before accessing the local bus.
+- Extend private-bus tests to execute the native CLI and verify option placement, conversion and authorization flags, locale extension routing, full status, and fail-closed remote-target handling.
 - Implement native set-x11-keymap and all four XKB list commands, preserving omitted fields through a single locale1 snapshot and explicit empty arguments as clears. Reuse shared XKB syntax validation and leave authoritative compilation to the daemon.
 - Parse installed XKB base.lst directly, retain layout-specific variant and literal filters, and test enumeration and partial argument resolution with fixtures.
 - Add native localectl list-keymaps and set-keymap with a shared console keymap name validator and directory locations, optional toggle, explicit resets and global or command-position --no-convert.
