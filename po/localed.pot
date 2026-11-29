@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: localed\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-28 12:15-0600\n"
+"POT-Creation-Date: 2026-11-28 21:50-0600\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -17,57 +17,75 @@ msgstr ""
 "Content-Type: text/plain; charset=CHARSET\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: src/main.c:523
+#: src/main.c:545
 msgid "Replace existing daemon"
 msgstr ""
 
-#: src/main.c:524
+#: src/main.c:546
 msgid "Verbose output"
 msgstr ""
 
-#: src/main.c:525
+#: src/main.c:547
 msgid "Debug output (implies verbose)"
 msgstr ""
 
-#: src/rcl-locale.c:472 src/rcl-locale.c:662 src/rcl-locale.c:1033
-#: src/rcl-locale.c:1208 src/rcl-locale.c:2413
+#: src/main.c:549
+msgid "Do not start the optional desktop companion"
+msgstr ""
+
+#: src/rcl-locale.c:475 src/rcl-locale.c:665 src/rcl-locale.c:1831
 #, c-format
 msgid "mkdir -p %s: %s"
 msgstr ""
 
-#: src/rcl-locale.c:495 src/rcl-locale.c:687 src/rcl-locale.c:784
-#: src/rcl-locale.c:1145 src/rcl-locale.c:1248 src/rcl-locale.c:2420
+#: src/rcl-locale.c:498 src/rcl-locale.c:690 src/rcl-locale.c:787
+#: src/rcl-locale.c:1838
 #, c-format
 msgid "create temporary file for %s: %s"
 msgstr ""
 
-#: src/rcl-locale.c:526 src/rcl-locale.c:712 src/rcl-locale.c:810
-#: src/rcl-locale.c:1174 src/rcl-locale.c:1267 src/rcl-locale.c:2432
+#: src/rcl-locale.c:529 src/rcl-locale.c:715 src/rcl-locale.c:813
+#: src/rcl-locale.c:1850
 #, c-format
 msgid "rename(%s, %s): %s"
 msgstr ""
 
-#: src/rcl-locale.c:768
+#: src/rcl-locale.c:771
 #, c-format
 msgid "unlink(%s): %s"
 msgstr ""
 
-#: src/rcl-locale.c:1983
-msgid "Invalid console keyboard configuration value"
-msgstr ""
-
-#: src/rcl-locale.c:2015
-msgid "Invalid X11 keyboard configuration value"
-msgstr ""
-
-#: src/rcl-locale.c:2674
+#: src/rcl-locale.c:2143
 #, c-format
 msgid "Unknown property '%s'"
 msgstr ""
 
-#: src/rcl-locale.c:2690
+#: src/rcl-locale.c:2159
 #, c-format
 msgid "Property '%s' is read-only; use the Set* methods"
+msgstr ""
+
+#: src/rcl-locale-validation.c:45
+msgid "Not enough memory to validate locale"
+msgstr ""
+
+#: src/rcl-locale-validation.c:90
+#, c-format
+msgid "Specified locale is not installed: %s"
+msgstr ""
+
+#: src/rcl-locale-validation.c:95
+#, c-format
+msgid "Invalid locale value for %s"
+msgstr ""
+
+#: src/rcl-keymap-validation.c:79
+msgid "Invalid console keymap name"
+msgstr ""
+
+#: src/rcl-keymap-validation.c:85
+#, c-format
+msgid "Keymap %s is not installed"
 msgstr ""
 
 #: src/rcl-file-transaction.c:48
@@ -192,6 +210,18 @@ msgstr ""
 msgid "unterminated Section in Xorg configuration"
 msgstr ""
 
+#: src/rcl-xkb-validation.c:17
+msgid "Invalid X11 keyboard configuration value"
+msgstr ""
+
+#: src/rcl-xkb-validation.c:31
+msgid "Cannot create XKB validation context"
+msgstr ""
+
+#: src/rcl-xkb-validation.c:40
+msgid "Specified XKB keymap cannot be compiled"
+msgstr ""
+
 #: data/org.freedesktop.locale1.policy:9
 msgid "Set the system locale"
 msgstr ""
@@ -208,33 +238,177 @@ msgstr ""
 msgid "Authentication is required to set the keyboard layout and model."
 msgstr ""
 
-#: src/rcl-locale-validation.c
-msgid "Not enough memory to validate locale"
+#: src/localectl/localectl.c:30
+msgid "Show program version"
 msgstr ""
 
-#: src/rcl-locale-validation.c
+#: src/localectl/localectl.c:32
+msgid "Do not ask for authentication"
+msgstr ""
+
+#: src/localectl/localectl.c:34
+msgid "Do not convert between console and X11 keymaps"
+msgstr ""
+
+#: src/localectl/localectl.c:36
+msgid "Show full values (the default; never truncated)"
+msgstr ""
+
+#: src/localectl/localectl.c:38
+msgid "Remote host (not supported)"
+msgstr ""
+
+#: src/localectl/localectl.c:38
+msgid "HOST"
+msgstr ""
+
+#: src/localectl/localectl.c:40
+msgid "Local container (not supported)"
+msgstr ""
+
+#: src/localectl/localectl.c:40
+msgid "MACHINE"
+msgstr ""
+
+#: src/localectl/localectl.c:42
+msgid "Do not use a pager"
+msgstr ""
+
+#: src/localectl/localectl.c:55
+msgid "COMMAND [ARGUMENT...]"
+msgstr ""
+
+#: src/localectl/localectl.c:57
+msgid ""
+"Control system locale and keyboard settings.\n"
+"\n"
+"Commands:\n"
+"  status                         Show current settings\n"
+"  list-locales [FILTER]          List available locales\n"
+"  set-locale LOCALE | KEY=value [...]  Set system locale variables\n"
+"  unset-locale KEY [...]         Remove named locale variables\n"
+"  list-keymaps [FILTER]          List available console keymaps\n"
+"  set-keymap KEYMAP [TOGGLE]     Set the console keymap\n"
+"  set-x11-keymap LAYOUT [MODEL [VARIANT [OPTIONS]]]\n"
+"                                 Set the X11 keyboard layout\n"
+"  list-x11-keymap-models [FILTER]\n"
+"  list-x11-keymap-layouts [FILTER]\n"
+"  list-x11-keymap-variants [LAYOUT] [FILTER]\n"
+"  list-x11-keymap-options [FILTER]"
+msgstr ""
+
+#: src/localectl/localectl.c:79
+msgid "Remote hosts and container machines are not supported"
+msgstr ""
+
+#: src/localectl/localectl.c:190
+msgid "Unknown command"
+msgstr ""
+
+#: src/localectl/localectl.c:194
+msgid "Unexpected command arguments"
+msgstr ""
+
+#: src/localectl/localectl-dbus.c:97 src/localectl/localectl-xkb.c:48
 #, c-format
-msgid "Specified locale is not installed: %s"
+msgid "Missing or invalid locale1 property: %s"
 msgstr ""
 
-#: src/rcl-locale-validation.c
+#: src/localectl/localectl-dbus.c:135
+msgid "System Locale"
+msgstr ""
+
+#: src/localectl/localectl-dbus.c:135
+msgid "n/a"
+msgstr ""
+
+#: src/localectl/localectl-dbus.c:136
+msgid "VC Keymap"
+msgstr ""
+
+#: src/localectl/localectl-dbus.c:136 src/localectl/localectl-dbus.c:140
+msgid "(unset)"
+msgstr ""
+
+#: src/localectl/localectl-dbus.c:138
+msgid "VC Keymap Tgl"
+msgstr ""
+
+#: src/localectl/localectl-dbus.c:140
+msgid "X11 Layout"
+msgstr ""
+
+#: src/localectl/localectl-dbus.c:142
+msgid "X11 Model"
+msgstr ""
+
+#: src/localectl/localectl-dbus.c:143
+msgid "X11 Variant"
+msgstr ""
+
+#: src/localectl/localectl-dbus.c:144
+msgid "X11 Options"
+msgstr ""
+
+#: src/localectl/localectl-locale.c:32
+msgid "unset-locale requires at least one locale variable"
+msgstr ""
+
+#: src/localectl/localectl-locale.c:33
+msgid "set-locale requires a locale or KEY=value arguments"
+msgstr ""
+
+#: src/localectl/localectl-locale.c:54
+msgid "A bare locale must not be empty"
+msgstr ""
+
+#: src/localectl/localectl-locale.c:59
 #, c-format
-msgid "Invalid locale value for %s"
+msgid "Expected KEY=value: %s"
 msgstr ""
 
-#: src/rcl-keymap-validation.c
-msgid "Invalid console keymap name"
-msgstr ""
-
-#: src/rcl-keymap-validation.c
+#: src/localectl/localectl-locale.c:66
 #, c-format
-msgid "Keymap %s is not installed"
+msgid "Unknown locale variable: %s"
 msgstr ""
 
-#: src/rcl-xkb-validation.c
-msgid "Cannot create XKB validation context"
+#: src/localectl/localectl-locale.c:71
+#, c-format
+msgid "Duplicate locale variable: %s"
 msgstr ""
 
-#: src/rcl-xkb-validation.c
-msgid "Specified XKB keymap cannot be compiled"
+#: src/localectl/localectl-locale.c:80
+#, c-format
+msgid "Invalid value for %s"
+msgstr ""
+
+#: src/localectl/localectl-keymap.c:16
+msgid "set-keymap requires KEYMAP [TOGGLE]"
+msgstr ""
+
+#: src/localectl/localectl-keymap.c:23
+#, c-format
+msgid "Invalid console keymap name: %s"
+msgstr ""
+
+#: src/localectl/localectl-keymap.c:104
+msgid "No readable console keymap directory found"
+msgstr ""
+
+#: src/localectl/localectl-xkb.c:20
+msgid "set-x11-keymap requires LAYOUT [MODEL [VARIANT [OPTIONS]]]"
+msgstr ""
+
+#: src/localectl/localectl-xkb.c:26 src/localectl/localectl-xkb.c:53
+#, c-format
+msgid "Invalid X11 keyboard value for %s"
+msgstr ""
+
+#: src/localectl/localectl-xkb.c:147
+msgid "Cannot find XKB base.lst; is xkeyboard-config installed?"
+msgstr ""
+
+#: src/localectl/localectl-pager.c:48
+#, c-format
+msgid "Cannot write output: %s"
 msgstr ""

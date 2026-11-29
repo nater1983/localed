@@ -239,7 +239,11 @@ These PolKit actions govern D-Bus callers, including the bundled
 .BR localectl (1)
 client. Its set commands call the locale1 D-Bus methods with
 .I interactive=true
-so an authentication agent may prompt when required. Its status command
+by default so an existing authentication agent may prompt when required.
+The native client supports
+.B \-\-no\-ask\-password
+for noninteractive requests. The client does not directly modify the
+managed configuration files. Its status command
 reads D-Bus properties; its list commands enumerate locally installed
 locale and keyboard data and do not change system configuration.
 .SH FILES

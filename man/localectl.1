@@ -1,15 +1,17 @@
-.\" Manpage for localectl (localed bash client)
+.\" Manpage for localectl (localed native client)
 .TH LOCALECTL 1 "November 2026" "localed" "User Commands"
 .SH NAME
 localectl \- control the system locale and keyboard layout
 .SH SYNOPSIS
 .B localectl
-.RB [ \-\-no\-pager ]
-.IR COMMAND " [" ARGUMENT ...]
+.RI [ OPTIONS ]
+.RI [ COMMAND " [" ARGUMENT " ...]]"
 .SH DESCRIPTION
 .B localectl
-is a Bash client used to query and change the system locale and
-keyboard layout configuration.
+is a native C client using GLib and GIO to query and change the system
+locale and keyboard layout configuration. It does not require systemd
+or execute gdbus. The client does not write privileged configuration files
+itself.
 .PP
 .B localectl
 communicates with the
@@ -42,8 +44,13 @@ Show the current locale and keyboard configuration in human-readable
 form. This is the default command when none is given.
 .TP
 .BI list-keymaps " [FILTER]"
-List all console keymaps installed under
-.IR /usr/share/kbd/keymaps/ .
+List readable console keymaps under
+.IR /usr/share/keymaps/ ,
+.IR /usr/share/kbd/keymaps/ ,
+and
+.IR /usr/lib/kbd/keymaps/ .
+Names are sorted and deduplicated; file aliases are included but symbolic
+link directories are not followed.
 Keymap names are derived by stripping the directory path and
 .B .map.gz
 (or
@@ -100,20 +107,54 @@ passing empty values to set-locale; the same PolKit authorization applies.
 .TP
 .BI set-keymap " KEYMAP [KEYMAP_TOGGLE]"
 Set the virtual console keymap (and optionally the toggle keymap).
+Omitting the toggle clears it. An explicit empty argument resets the
+corresponding setting.
 Sent to the daemon over D-Bus and persisted in the Slackware console-keymap configuration.
 .TP
 .BI set-x11-keymap " LAYOUT [MODEL [VARIANT [OPTIONS]]]"
 Set the X11 keyboard layout.
 .I LAYOUT
 is required; all other arguments are optional.
-Any argument not supplied is read from the current
-.I X11_KEYBOARD_FILE
-and preserved unchanged, so you can update a single field without
-having to repeat all the others.
+Omitted model, variant and options are obtained from one D-Bus property
+snapshot and passed back unchanged. This is a localed extension to upstream
+localectl behavior. Concurrent changes between the snapshot and write are
+not protected by a compare-and-set operation.
 Pass an explicit empty string
 .RB ( \(dq\(dq )
 to clear a field.
 Sent to the daemon over D-Bus and persisted in the X11 keyboard configuration.
+.TP
+.BI list-x11-keymap-models " [FILTER]"
+List available X11 keyboard models from
+.IR /usr/share/X11/xkb/rules/base.lst .
+The optional
+.I FILTER
+is matched case-insensitively against the model code, not its description.
+.TP
+.BI list-x11-keymap-layouts " [FILTER]"
+List available X11 keyboard layouts.
+.TP
+.BI "list-x11-keymap-variants [LAYOUT] [FILTER]"
+List available X11 keyboard variants.
+When
+.I LAYOUT
+is given, only variants that apply to that layout are printed
+(matching the
+.RI \(lq LAYOUT : \(rq
+prefix in
+.IR base.lst ).
+.I FILTER
+is applied on top of the layout restriction.
+.TP
+.BI list-x11-keymap-options " [FILTER]"
+List available X11 keyboard option codes and group headings.
+Group headings are informational and are not necessarily settable options.
+.PP
+All four X11 list commands read installed base.lst rules data directly.
+They search /usr/share/X11/xkb/rules/base.lst first, with fallback locations
+under /usr/share/xkeyboard-config-2 and /usr/share/xkeyboard-config.
+Filters match codes as literal, case-insensitive substrings. An empty
+layout argument permits filtering variants across all layouts.
 .SH OPTIONS
 .TP
 .BR \-\-no\-convert
@@ -132,8 +173,38 @@ also updates the console keymap.
 The conversion is best-effort; if no table entry exists for the given
 keymap or layout, the other side is left unchanged rather than guessing.
 .TP
+.B \-\-no\-pager
+Print list output directly instead of using a pager. Redirected and piped
+output is always direct. Status output is also always direct.
+.TP
+.B \-\-no\-ask\-password
+Do not request interactive authentication.
+.TP
+.BR \-l ", " \-\-full
+Print full values. Native output is already untruncated, so this option
+does not change the output.
+.TP
+.B \-\-version
+Show the configured package version and exit.
+.TP
+.BR \-H ", " \-\-host=HOST
+Remote hosts are not supported. Requests using this option fail before
+accessing the local bus.
+.TP
+.BR \-M ", " \-\-machine=MACHINE
+Container-machine transport is not supported and is rejected.
+.TP
 .BR \-h ", " \-\-help
 Show a short usage summary and exit.
+.SH PAGER
+List commands use /usr/bin/less with fixed arguments when standard output
+is a terminal with a supported TERM value. The pager runs in secure mode
+(LESSSECURE=1) with a restricted environment. PAGER, SYSTEMD_PAGER and
+user-supplied LESS options or hooks are ignored. If less is missing,
+output is printed directly. The client never launches a shell to run a
+pager. Use
+.B \-\-no\-pager
+for scripts.
 .SH EXAMPLES
 .PP
 Show the current status:
@@ -208,31 +279,6 @@ Set the X11 layout, model, variant, and compose key option:
 localectl set-x11-keymap us pc105 "" compose:ralt
 .EE
 .RE
-.TP
-.BI list-x11-keymap-models " [FILTER]"
-List available X11 keyboard models from
-.IR /usr/share/X11/xkb/rules/base.lst .
-The optional
-.I FILTER
-is matched case-insensitively against the model code and description.
-.TP
-.BI list-x11-keymap-layouts " [FILTER]"
-List available X11 keyboard layouts.
-.TP
-.BI "list-x11-keymap-variants [LAYOUT] [FILTER]"
-List available X11 keyboard variants.
-When
-.I LAYOUT
-is given, only variants that apply to that layout are printed
-(matching the
-.RI \(lq LAYOUT : \(rq
-prefix in
-.IR base.lst ).
-.I FILTER
-is applied on top of the layout restriction.
-.TP
-.BI list-x11-keymap-options " [FILTER]"
-List available X11 keyboard options (e.g. compose key, Ctrl placement).
 .SH EXIT STATUS
 Returns 0 on success and 1 on error (for example, an unknown locale
 variable, an invalid value, a missing argument, or insufficient
@@ -242,7 +288,12 @@ The set and unset commands communicate with
 .B localed
 through the system D-Bus and pass
 .I interactive=true
-so PolKit may display an authentication prompt when needed. Authorization
+by default so PolKit may display an authentication prompt when needed.
+With
+.B \-\-no\-ask\-password
+both the interactive argument and the D-Bus interactive authorization flag
+are disabled. The client relies on an existing authentication agent; it does
+not start a standalone terminal agent. Authorization
 is determined by the daemon's PolKit policy and rules. The status command
 also reads the D-Bus properties. The list commands only enumerate locally
 installed data and do not require elevated privileges.
@@ -269,6 +320,8 @@ Xorg InputClass keyboard configuration managed by localed.
 .SH SEE ALSO
 .BR localed (8),
 .BR polkit (8),
+.BR less (1),
+.BR locale (1),
 .BR gdbus (1),
 .BR inotify (7)
 .SH AUTHOR

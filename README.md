@@ -52,6 +52,50 @@ not enable synchronization of personal desktop settings to system defaults.
 Upgrade or remove legacy integrated input-sources helpers before using
 this feature; older binaries with the same name are not compatible.
 
+## Native localectl client
+
+The C implementation uses GLib/GIO and typed D-Bus calls to query and
+change system settings. The daemon remains responsible for authorization,
+validation and privileged filesystem operations. The client requires no
+systemd or desktop libraries.
+
+All ten upstream command names are supported for local operations:
+
+| Command | Purpose |
+|---|---|
+| `status` (default) | Read locale and keyboard properties in one D-Bus request |
+| `list-locales [FILTER]` | Enumerate installed glibc locales using `/usr/bin/locale -a` |
+| `set-locale LOCALE\|KEY=value [...]` | Set locale assignments |
+| `list-keymaps [FILTER]` | Enumerate installed console keymaps |
+| `set-keymap KEYMAP [TOGGLE]` | Set console keymap and optional toggle |
+| `set-x11-keymap LAYOUT [MODEL [VARIANT [OPTIONS]]]` | Set XKB configuration |
+| `list-x11-keymap-models [FILTER]` | List XKB models |
+| `list-x11-keymap-layouts [FILTER]` | List XKB layouts |
+| `list-x11-keymap-variants [LAYOUT] [FILTER]` | List variants, optionally by layout |
+| `list-x11-keymap-options [FILTER]` | List XKB option codes and group headings |
+
+The localed extension `unset-locale KEY [...]` removes named variables.
+Omitted X11 model, variant and options retain the values from a single
+D-Bus snapshot; explicit empty arguments clear fields. This differs from
+upstream's omitted-field behavior and is not an atomic compare-and-set
+operation. An omitted console toggle clears the toggle.
+
+Supported options include `--version`, `--help`, `--no-convert`,
+`--no-ask-password`, `-l/--full` and `--no-pager`. Output is always
+untruncated. Remote host and container transport (`-H/--host` and
+`-M/--machine`) is unsupported and explicitly rejected, never redirected
+to the local system. Interactive writes rely on an existing Polkit agent;
+the client does not start its own terminal authentication agent.
+
+List commands page terminal output through a fixed /usr/bin/less executable
+in secure mode with a restricted environment. User pager commands and hooks
+are ignored. When less is absent, output is redirected, or --no-pager is
+specified, lists are printed directly. Status is always unpaged.
+
+Meson builds the C client at `build/src/localectl/localectl` and installs
+it under `bindir` (normally `/usr/bin/localectl` with `--prefix=/usr`).
+The legacy Bash client has been removed. Upgrade the daemon and client together.
+
 ## Dependencies
 
 | Library / service | pkg-config name | Minimum version / requirement |
@@ -61,6 +105,9 @@ this feature; older binaries with the same name are not compatible.
 | libxkbcommon | `xkbcommon` | 0.8.0 |
 | XKB rules | — | xkeyboard-config installed data |
 | D-Bus daemon | — | Runtime requirement |
+| glibc locale utility | — | Native locale enumeration |
+| less | — | Optional native list pager |
+| Python 3 | — | Development tests only |
 
 The daemon is activated by `dbus-daemon` through D-Bus system-service
 activation (`[D-BUS Service]`). There is no systemd dependency.
@@ -80,7 +127,7 @@ dnf install glib2-devel polkit-devel libxkbcommon-devel xkeyboard-config \
 
 ## Building
 
-Build the standalone system configuration daemon:
+Build the standalone system configuration daemon and native client:
 
 ```sh
 meson setup build
@@ -104,8 +151,29 @@ The production daemon retains its normal configuration paths even with
 real daemon; use a separately configured daemon with isolated paths for
 that harness.
 
+Native CLI integration tests use a private D-Bus service and a pseudo-terminal;
+Python 3 is needed only when tests are enabled. For memory checks:
+
+```sh
+meson setup build-asan --buildtype=debug -Db_sanitize=address,undefined -Dtests=true
+meson compile -C build-asan
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1:strict_string_checks=1 \
+UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
+meson test -C build-asan --print-errorlogs
+```
+
 The SlackBuild enables the test targets and runs the suite before installing
-the package. Test executables are not installed into the resulting package.
+the package. It verifies the installed native client is an ELF executable
+with the expected permissions and version. Test executables are not installed
+into the resulting package. To verify a staged install without changing the host:
+
+```sh
+stage=$(mktemp -d)
+meson install -C build --destdir "$stage"
+# For a build configured with --prefix=/usr and the default bindir:
+python3 tests/test-localectl-install.py build/src/localectl/localectl "$stage/usr/bin/localectl"
+rm -rf -- "$stage"
+```
 
 ### Common Meson options
 

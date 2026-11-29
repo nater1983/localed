@@ -5,6 +5,7 @@ on:
     branches:
       - "0.3.0"
       - "0.4.0"
+      - "0.4.0-localectl-c"
       - "phase-7-final-stability-cleanup"
   pull_request:
     branches: [ "0.3.0", "0.4.0" ]
@@ -29,7 +30,9 @@ jobs:
             ninja-build \
             pkg-config \
             dbus-daemon \
-            locales
+            locales \
+            less \
+            python3
 
       # glibc bug 25770 leaks memory in newlocale() with LOCPATH set.
       # Use the disposable runner locale archive; keep LSan enabled.
@@ -43,6 +46,7 @@ jobs:
       - name: Configure AddressSanitizer build
         run: |
           meson setup build-asan \
+            --prefix=/usr \
             --buildtype=debug \
             -Db_sanitize=address,undefined \
             -Dtests=true
@@ -80,3 +84,13 @@ jobs:
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
           G_SLICE: always-malloc
         run: meson test -C build-asan --print-errorlogs
+
+      - name: Verify staged native client installation
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1:strict_string_checks=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: |
+          stage=$(mktemp -d)
+          trap 'rm -rf -- "$stage"' EXIT
+          meson install -C build-asan --no-rebuild --destdir "$stage"
+          python3 tests/test-localectl-install.py "$PWD/build-asan/src/localectl/localectl" "$stage/usr/bin/localectl"

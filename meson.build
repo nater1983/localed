@@ -124,13 +124,6 @@ if get_option('tests')
   subdir('tests')
 endif
 subdir('data')
-# Install the Slackware localectl client for normal Meson installs too.
-install_data(
-  'slack/localectl',
-  install_dir : get_option('bindir'),
-  install_mode : 'rwxr-xr-x',
-)
-
 subdir('po')
 subdir('man')
 

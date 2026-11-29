@@ -3,6 +3,8 @@
 #include <gio/gio.h>
 
 G_BEGIN_DECLS
+/* Borrowed, NULL-terminated standard installed keymap locations. */
+const gchar *const *rcl_keymap_default_directories(void);
 gboolean rcl_keymap_name_is_valid(const gchar *name);
 /* NULL directories selects the standard installed keymap locations. */
 gboolean rcl_keymap_is_installed(const gchar *name, const gchar *const *directories);
