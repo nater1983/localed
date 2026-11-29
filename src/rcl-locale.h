@@ -56,6 +56,9 @@ RclDaemon *rcl_daemon_new        ( void );
 gboolean   rcl_daemon_startup    ( RclDaemon *daemon, GDBusConnection *connection );
 void       rcl_daemon_shutdown   ( RclDaemon *daemon );
 void       rcl_daemon_set_debug  ( RclDaemon *daemon, gboolean debug );
+/* Idle activity uses a monotonic clock; pending authorizations inhibit exit. */
+void       rcl_daemon_note_activity(RclDaemon *daemon);
+gboolean   rcl_daemon_is_idle(RclDaemon *daemon, gint64 timeout_us);
 
 /*---------------------------------------------------------------------------
   RclLocaleDaemon – the concrete GObject that owns the D-Bus skeleton for

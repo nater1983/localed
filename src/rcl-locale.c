@@ -141,6 +141,10 @@ struct _RclLocaleDaemonPrivate
    * default exit-on-close behavior can terminate the daemon during bus loss.
    */
   GCancellable     *auth_cancellable;
+  GMutex            activity_lock;
+  gint64            last_activity;
+  guint             pending_authorizations; /* main context only */
+  guint             activity_filter_id;
 
   /* Cached property values.  Refreshed by rcl_daemon_sync_dbus_properties(). */
   gchar  **locale;                 /* GStrv, "KEY=value" entries, never NULL */
@@ -1047,6 +1051,7 @@ typedef struct
   GDBusConnection *auth_connection;
   gchar *cancellation_id;
   gulong cancel_handler_id;
+  gboolean counted;
 } AuthCtx;
 
 typedef struct
@@ -1122,6 +1127,12 @@ auth_ctx_free( AuthCtx *ctx )
     ctx->cancel_handler_id = 0;
   }
 
+  if (ctx->counted)
+  {
+    g_assert(ctx->daemon->priv->pending_authorizations > 0);
+    ctx->daemon->priv->pending_authorizations--;
+    rcl_daemon_note_activity(RCL_DAEMON(ctx->daemon));
+  }
   g_clear_object( &ctx->auth_connection );
   g_free( ctx->cancellation_id );
   g_clear_object( &ctx->daemon );
@@ -1573,6 +1584,8 @@ check_polkit_async( AuthCtx *ctx, const gchar *action_id, gboolean interactive )
 
   flags = interactive ? 1u : 0u; /* AllowUserInteraction */
 
+  priv->pending_authorizations++;
+  ctx->counted = TRUE;
   ctx->auth_connection = g_object_ref( priv->connection );
   ctx->cancellation_id = g_uuid_string_random();
 
@@ -2091,6 +2104,8 @@ handle_get_property( GDBusConnection  *connection,
   RclLocaleDaemon        *daemon = RCL_LOCALE_DAEMON( user_data );
   RclLocaleDaemonPrivate *priv   = daemon->priv;
 
+  rcl_daemon_note_activity(RCL_DAEMON(daemon));
+
 #define RETURN_STR(field) \
   return g_variant_new_string( priv->field ? priv->field : "" )
 
@@ -2143,6 +2158,7 @@ handle_method_call( GDBusConnection       *connection,
   RclLocaleDaemon *daemon = RCL_LOCALE_DAEMON( user_data );
   AuthCtx         *ctx;
 
+  rcl_daemon_note_activity(RCL_DAEMON(daemon));
   if( g_strcmp0(method_name, "SetLocale") == 0 ||
       g_strcmp0(method_name, "UpdateLocale") == 0 )
   {
@@ -2250,6 +2266,38 @@ rcl_daemon_new( void )
   return RCL_DAEMON( g_object_new(RCL_TYPE_LOCALE_DAEMON, NULL) );
 }
 
+void
+rcl_daemon_note_activity(RclDaemon *daemon)
+{
+  RclLocaleDaemonPrivate *priv = RCL_LOCALE_DAEMON(daemon)->priv;
+  g_mutex_lock(&priv->activity_lock);
+  priv->last_activity = g_get_monotonic_time();
+  g_mutex_unlock(&priv->activity_lock);
+}
+
+gboolean
+rcl_daemon_is_idle(RclDaemon *daemon, gint64 timeout_us)
+{
+  RclLocaleDaemonPrivate *priv = RCL_LOCALE_DAEMON(daemon)->priv;
+  gint64 elapsed;
+  g_mutex_lock(&priv->activity_lock);
+  elapsed = g_get_monotonic_time() - priv->last_activity;
+  g_mutex_unlock(&priv->activity_lock);
+  return priv->pending_authorizations == 0 && elapsed >= timeout_us;
+}
+
+/* GDBus filters run on an I/O thread. Only update the locked clock here.
+ * The owned reference keeps the daemon alive until filter removal completes.
+ * Include Introspect, Peer.Ping and calls rejected before vtable dispatch. */
+static GDBusMessage *
+activity_filter(GDBusConnection *connection, GDBusMessage *message,
+                gboolean incoming, gpointer user_data)
+{
+  if (incoming && g_dbus_message_get_message_type(message) == G_DBUS_MESSAGE_TYPE_METHOD_CALL)
+    rcl_daemon_note_activity(RCL_DAEMON(user_data));
+  return message;
+}
+
 gboolean
 rcl_daemon_startup( RclDaemon *daemon, GDBusConnection *connection )
 {
@@ -2266,6 +2314,9 @@ rcl_daemon_startup( RclDaemon *daemon, GDBusConnection *connection )
   rcl_daemon_shutdown( daemon );
 
   priv->connection       = g_object_ref( connection );
+  rcl_daemon_note_activity(daemon);
+  priv->activity_filter_id = g_dbus_connection_add_filter(connection,
+    activity_filter, g_object_ref(daemon), g_object_unref);
   priv->auth_cancellable = g_cancellable_new();
   priv->introspection = g_dbus_node_info_new_for_xml(
                           locale1_introspection_xml, &error );
@@ -2316,6 +2367,11 @@ rcl_daemon_shutdown( RclDaemon *daemon )
     priv->registration_id = 0;
   }
 
+  if (priv->connection && priv->activity_filter_id)
+  {
+    g_dbus_connection_remove_filter(priv->connection, priv->activity_filter_id);
+    priv->activity_filter_id = 0;
+  }
   g_clear_object( &priv->connection );
 
   if( priv->introspection )
@@ -2369,6 +2425,7 @@ rcl_locale_daemon_finalize( GObject *object )
   g_free( priv->x11_variant );
   g_free( priv->x11_options );
 
+  g_mutex_clear(&priv->activity_lock);
   G_OBJECT_CLASS(rcl_locale_daemon_parent_class)->finalize(object);
 }
 
@@ -2383,5 +2440,7 @@ static void
 rcl_locale_daemon_init( RclLocaleDaemon *self )
 {
   self->priv = rcl_locale_daemon_get_instance_private( self );
+  g_mutex_init(&self->priv->activity_lock);
+  rcl_daemon_note_activity(RCL_DAEMON(self));
   self->priv->locale = g_new0( gchar *, 1 ); /* empty GStrv until first sync */
 }

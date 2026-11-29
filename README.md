@@ -52,6 +52,21 @@ not enable synchronization of personal desktop settings to system defaults.
 Upgrade or remove legacy integrated input-sources helpers before using
 this feature; older binaries with the same name are not compatible.
 
+### Idle termination
+
+Core-only localed exits cleanly after 30 seconds without incoming D-Bus
+method calls or pending authorization, and is started again by D-Bus
+activation. The timeout is measured on a monotonic clock. Pending file
+resynchronization, reconnection and an owned desktop companion inhibit
+idle exit. A managed companion keeps the daemon resident for that
+ownership session, even if the companion exits early; there is no
+automatic respawn loop.
+
+The timeout is fixed internally, with no command-line option or defaults
+file. The timer checks at roughly one-second intervals. No systemd dependency
+is introduced. Private-bus tests exercise reactivation and read-only
+requests; they do not modify system configuration.
+
 ## Native localectl client
 
 The C implementation uses GLib/GIO and typed D-Bus calls to query and

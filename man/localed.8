@@ -44,6 +44,11 @@ If absent or unavailable, core operation continues normally. The owned
 companion is stopped on name loss or shutdown; there is no automatic
 respawn loop. The same executable runs its unprivileged session worker
 mode; the core never accesses desktop settings directly.
+.PP
+Core-only localed exits cleanly after 30 idle seconds. Pending PolicyKit
+authorization, reconnection, file resynchronization and an owned desktop
+companion inhibit idle exit. The timeout is fixed internally. D-Bus
+activation starts a new instance as needed.
 .SH OPTIONS
 .TP
 .B \-\-debug
@@ -51,6 +56,7 @@ Enable verbose debug logging to standard error in addition to syslog.
 .TP
 .B \-\-no-desktop-companion
 Do not discover or start the optional desktop companion.
+
 .SH "D-BUS INTERFACE"
 .B localed
 registers the object

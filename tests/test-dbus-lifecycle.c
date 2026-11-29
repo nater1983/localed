@@ -845,9 +845,14 @@ test_polkit_cancellation(Fixture *fixture, gconstpointer user_data)
   g_assert_cmpstr(polkit_fixture.check_cancellation_id, !=, "");
   g_assert_cmpuint(polkit_fixture.check_flags, ==, 1u);
 
+  /* Even an expired idle deadline cannot interrupt pending authorization. */
+  g_assert_false(rcl_daemon_is_idle(daemon, 0));
+
   /* Shutting down the daemon cancels the pending authorization. */
   rcl_daemon_shutdown(daemon);
   iterate_until(&polkit_fixture, polkit_cancel_condition, 5000);
+  g_assert_true(rcl_daemon_is_idle(daemon, 0));
+  g_assert_false(rcl_daemon_is_idle(daemon, 30 * G_TIME_SPAN_SECOND));
 
   g_assert_cmpstr(polkit_fixture.cancel_cancellation_id, ==,
                   polkit_fixture.check_cancellation_id);
