@@ -12,6 +12,13 @@ All notable changes to `localed` are documented in this file.
   internal privileged locale setter and group-membership bypass. System
   locale updates require explicit authorized locale1 requests.
 - Add source, policy and staged installation-manifest regression checks.
+- Read configuration snapshots and metadata through the same descriptor;
+  reject pathname replacement, concurrent modification and nonregular files.
+- Restore rollback contents, ownership and permissions through a sibling
+  temporary descriptor before atomic replacement. Check close errors and
+  report cleanup failures.
+- Preserve primary and rollback diagnostics when no GError receiver is
+  supplied. Add isolated snapshot, ownership and rollback tests.
 
 ### Fixed
 - Reconnect locale1 using a fresh private system-bus connection after a bus

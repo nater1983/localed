@@ -27,3 +27,14 @@ executable(
     '-DGLIB_DISABLE_DEPRECATION_WARNINGS',
   ],
 )
+
+# Exercise the original private snapshot helpers without a running daemon.
+# This test is not installed and does not touch system configuration.
+file_security_test = executable(
+  'test-file-security',
+  '../tests/test-file-security.c',
+  dependencies : localed_deps,
+  include_directories : localed_inc,
+  build_by_default : false,
+)
+test('Privileged filesystem snapshot and rollback', file_security_test)

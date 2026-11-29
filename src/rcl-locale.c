@@ -21,6 +21,7 @@
 #include "config.h"
 
 #include <errno.h>
+#include <fcntl.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -111,6 +112,8 @@ typedef struct
   gchar   *contents;
   gsize    length;
   mode_t   mode;
+  uid_t    uid;
+  gid_t    gid;
   gboolean existed;
 } RclFileSnapshot;
 
@@ -123,39 +126,180 @@ rcl_file_snapshot_clear( RclFileSnapshot *snapshot )
 }
 
 static gboolean
-rcl_file_snapshot_take( RclFileSnapshot *snapshot,
-                        const gchar *path, GError **error )
+rcl_file_snapshot_take ( RclFileSnapshot *snapshot,
+                         const gchar *path,
+                         GError **error )
 {
-  GError *local_error = NULL;
-  GStatBuf st;
+  GStatBuf st, st_after;
+  GString *contents;
+  gchar buffer[8192];
+  int fd;
+  gboolean ok = FALSE;
+
+  g_return_val_if_fail( snapshot != NULL, FALSE );
+  g_return_val_if_fail( path != NULL, FALSE );
 
   memset( snapshot, 0, sizeof(*snapshot) );
   snapshot->path = g_strdup( path );
-  if( !g_file_get_contents( path, &snapshot->contents,
-                            &snapshot->length, &local_error ) )
+
+  /*
+   * Open once and obtain metadata from that descriptor.  A separate
+   * path-based stat after reading could describe a replacement inode if
+   * another process atomically replaced the configuration file meanwhile.
+   */
+  fd = open( path, O_RDONLY | O_CLOEXEC | O_NONBLOCK );
+  if( fd < 0 )
   {
-    if( g_error_matches( local_error, G_FILE_ERROR, G_FILE_ERROR_NOENT ) )
+    int saved_errno = errno;
+
+    if( saved_errno == ENOENT )
     {
-      g_clear_error( &local_error );
-      snapshot->existed = FALSE;
-      return TRUE;
+      /*
+       * Confirm that the path is still absent.  It may have been created
+       * between the failed open() and this check.
+       */
+      if( g_stat( path, &st ) == 0 )
+      {
+        g_set_error( error, G_IO_ERROR, G_IO_ERROR_BUSY,
+                     _("file %s appeared while its snapshot was being opened"),
+                     path );
+        rcl_file_snapshot_clear( snapshot );
+        return FALSE;
+      }
+
+      if( errno == ENOENT )
+      {
+        snapshot->existed = FALSE;
+        return TRUE;
+      }
+
+      saved_errno = errno;
     }
-    g_prefix_error( &local_error, "snapshot %s: ", path );
-    g_propagate_error( error, local_error );
+
+    g_set_error( error, G_IO_ERROR, g_io_error_from_errno(saved_errno),
+                 _("open snapshot %s: %s"), path, g_strerror(saved_errno) );
     rcl_file_snapshot_clear( snapshot );
     return FALSE;
   }
 
-  if( g_stat( path, &st ) != 0 )
+  if( fstat( fd, &st ) != 0 )
   {
     g_set_error( error, G_IO_ERROR, g_io_error_from_errno(errno),
-                 "stat %s: %s", path, g_strerror(errno) );
-    rcl_file_snapshot_clear( snapshot );
-    return FALSE;
+                 _("stat snapshot %s: %s"), path, g_strerror(errno) );
+    goto out;
   }
+
+  if( !S_ISREG(st.st_mode) )
+  {
+    g_set_error( error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT,
+                 _("snapshot %s is not a regular file"), path );
+    goto out;
+  }
+
+  contents = g_string_sized_new( 0 );
+  for( ;; )
+  {
+    ssize_t n = read( fd, buffer, sizeof(buffer) );
+
+    if( n < 0 && errno == EINTR )
+      continue;
+
+    if( n < 0 )
+    {
+      g_set_error( error, G_IO_ERROR, g_io_error_from_errno(errno),
+                   _("read snapshot %s: %s"), path, g_strerror(errno) );
+      g_string_free( contents, TRUE );
+      goto out;
+    }
+
+    if( n == 0 )
+      break;
+
+    g_string_append_len( contents, buffer, n );
+  }
+
+  /*
+   * Verify that the pathname still resolves to the opened inode.  fstat()
+   * describes the original descriptor even if another process atomically
+   * replaces the path while the read is in progress.
+   */
+  {
+    GStatBuf path_after;
+
+    if( g_stat( path, &path_after ) != 0 )
+    {
+      int saved_errno = errno;
+
+      if( saved_errno == ENOENT )
+        g_set_error( error, G_IO_ERROR, G_IO_ERROR_BUSY,
+                     _("file %s was removed while its snapshot was being read"),
+                     path );
+      else
+        g_set_error( error, G_IO_ERROR, g_io_error_from_errno(saved_errno),
+                     _("stat snapshot path %s: %s"),
+                     path, g_strerror(saved_errno) );
+
+      g_string_free( contents, TRUE );
+      goto out;
+    }
+
+    if( st.st_dev != path_after.st_dev || st.st_ino != path_after.st_ino )
+    {
+      g_set_error( error, G_IO_ERROR, G_IO_ERROR_BUSY,
+                   _("file %s was replaced while its snapshot was being read"),
+                   path );
+      g_string_free( contents, TRUE );
+      goto out;
+    }
+  }
+
+  /*
+   * Reject in-place modifications during the read.  The pathname check
+   * above handles atomic replacement; this comparison catches writes to the
+   * opened inode itself.
+   */
+  if( fstat( fd, &st_after ) != 0 )
+  {
+    g_set_error( error, G_IO_ERROR, g_io_error_from_errno(errno),
+                 _("re-stat snapshot %s: %s"), path, g_strerror(errno) );
+    g_string_free( contents, TRUE );
+    goto out;
+  }
+
+  if( st.st_dev != st_after.st_dev ||
+      st.st_ino != st_after.st_ino ||
+      st.st_size != st_after.st_size ||
+      st.st_mtim.tv_sec != st_after.st_mtim.tv_sec ||
+      st.st_mtim.tv_nsec != st_after.st_mtim.tv_nsec ||
+      st.st_ctim.tv_sec != st_after.st_ctim.tv_sec ||
+      st.st_ctim.tv_nsec != st_after.st_ctim.tv_nsec )
+  {
+    g_set_error( error, G_IO_ERROR, G_IO_ERROR_BUSY,
+                 _("file %s changed while its snapshot was being read"), path );
+    g_string_free( contents, TRUE );
+    goto out;
+  }
+
+  snapshot->length = contents->len;
+  snapshot->contents = g_string_free( contents, FALSE );
   snapshot->mode = st.st_mode & 07777;
+  snapshot->uid = st.st_uid;
+  snapshot->gid = st.st_gid;
   snapshot->existed = TRUE;
-  return TRUE;
+  ok = TRUE;
+
+out:
+  if( close( fd ) != 0 && ok )
+  {
+    g_set_error( error, G_IO_ERROR, g_io_error_from_errno(errno),
+                 _("close snapshot %s: %s"), path, g_strerror(errno) );
+    ok = FALSE;
+  }
+
+  if( !ok )
+    rcl_file_snapshot_clear( snapshot );
+
+  return ok;
 }
 
 static gboolean
@@ -187,14 +331,43 @@ rcl_file_snapshot_restore( const RclFileSnapshot *snapshot, GError **error )
     g_free( temporary_path );
     return FALSE;
   }
-  close( fd );
-
-  ok = g_file_set_contents( temporary_path, snapshot->contents,
-                            (gssize)snapshot->length, error );
-  if( ok && g_chmod( temporary_path, snapshot->mode ) != 0 )
+  ok = TRUE;
+  for( gsize offset = 0; offset < snapshot->length; )
+  {
+    gsize chunk = MIN(snapshot->length - offset, (gsize)G_MAXSSIZE);
+    ssize_t n = write( fd, snapshot->contents + offset, chunk );
+    if( n < 0 && errno == EINTR )
+      continue;
+    if( n <= 0 )
+    {
+      int saved_errno = n < 0 ? errno : EIO;
+      g_set_error( error, G_IO_ERROR, g_io_error_from_errno(saved_errno),
+                   "write rollback file for %s: %s",
+                   snapshot->path, g_strerror(saved_errno) );
+      ok = FALSE;
+      break;
+    }
+    offset += (gsize)n;
+  }
+  /* chown can clear special mode bits; restore mode afterwards. */
+  if( ok && fchown( fd, snapshot->uid, snapshot->gid ) != 0 )
+  {
+    g_set_error( error, G_IO_ERROR, g_io_error_from_errno(errno),
+                 "restore ownership on %s: %s",
+                 snapshot->path, g_strerror(errno) );
+    ok = FALSE;
+  }
+  if( ok && fchmod( fd, snapshot->mode ) != 0 )
   {
     g_set_error( error, G_IO_ERROR, g_io_error_from_errno(errno),
                  "restore permissions on %s: %s",
+                 snapshot->path, g_strerror(errno) );
+    ok = FALSE;
+  }
+  if( close( fd ) != 0 && ok )
+  {
+    g_set_error( error, G_IO_ERROR, g_io_error_from_errno(errno),
+                 "close rollback file for %s: %s",
                  snapshot->path, g_strerror(errno) );
     ok = FALSE;
   }
@@ -206,8 +379,9 @@ rcl_file_snapshot_restore( const RclFileSnapshot *snapshot, GError **error )
     ok = FALSE;
   }
 
-  if( !ok )
-    g_unlink( temporary_path );
+  if( !ok && g_unlink( temporary_path ) != 0 && errno != ENOENT )
+    g_warning( "could not remove rollback temporary file %s: %s",
+               temporary_path, g_strerror(errno) );
   g_free( temporary_path );
   return ok;
 }
@@ -219,18 +393,37 @@ rcl_report_rollback_failure( GError **error, GError *rollback_error )
     return;
   if( error && *error )
   {
+    GQuark domain = (*error)->domain;
+    gint code = (*error)->code;
     gchar *message = g_strdup_printf( "%s (rollback also failed: %s)",
                                       (*error)->message,
                                       rollback_error->message );
     g_clear_error( error );
-    g_set_error_literal( error, G_IO_ERROR, G_IO_ERROR_FAILED, message );
+    g_set_error_literal( error, domain, code, message );
     g_free( message );
     g_error_free( rollback_error );
   }
   else if( error )
     g_propagate_error( error, rollback_error );
   else
+  {
+    g_warning( "%s", rollback_error->message );
     g_error_free( rollback_error );
+  }
+}
+
+static void
+rcl_report_write_failure( GError **error, GError *write_error )
+{
+  if( !write_error )
+    return;
+  if( error )
+    g_propagate_error( error, write_error );
+  else
+  {
+    g_warning( "%s", write_error->message );
+    g_error_free( write_error );
+  }
 }
 
 
@@ -1582,8 +1775,7 @@ rcl_write_locale_files( const gchar *const *known_keys,
   goto out;
 
 fail:
-  if( error ) g_propagate_error( error, write_error );
-  else g_clear_error( &write_error );
+  rcl_report_write_failure( error, write_error );
 out:
   rcl_file_snapshot_clear( &sh );
   rcl_file_snapshot_clear( &csh );
@@ -1615,8 +1807,7 @@ rcl_write_vconsole_files( const gchar *keymap, const gchar *keymap_toggle,
   goto out;
 
 fail:
-  if( error ) g_propagate_error( error, write_error );
-  else g_clear_error( &write_error );
+  rcl_report_write_failure( error, write_error );
 out:
   rcl_file_snapshot_clear( &keymap_snapshot );
   rcl_file_snapshot_clear( &toggle_snapshot );
@@ -1650,8 +1841,7 @@ rcl_write_x11_vconsole_files( const gchar *layout, const gchar *model,
   ok = TRUE;
   goto out;
 fail:
-  if( error ) g_propagate_error( error, write_error );
-  else g_clear_error( &write_error );
+  rcl_report_write_failure( error, write_error );
 out:
   rcl_file_snapshot_clear( &x11 );
   rcl_file_snapshot_clear( &vc );
@@ -1691,8 +1881,7 @@ rollback:
   if( keymap_written && !rcl_file_snapshot_restore( &vc, &rollback_error ) )
     rcl_report_rollback_failure( &write_error, rollback_error );
 fail:
-  if( error ) g_propagate_error( error, write_error );
-  else g_clear_error( &write_error );
+  rcl_report_write_failure( error, write_error );
 out:
   rcl_file_snapshot_clear( &vc );
   rcl_file_snapshot_clear( &toggle );
