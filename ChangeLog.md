@@ -2,7 +2,12 @@
 
 All notable changes to `localed` are documented in this file.
 
-## [0.4.0] - Unreleased
+## [0.4.alpha] - 2026-11-28
+
+First alpha prerelease of the 0.4 series. This release includes the desktop
+integration extraction, native C localectl client, upstream-style locale
+semantics and keyboard conversion, and expanded validation and regression
+coverage. It is intended for testing, not a stable 0.4.0 release.
 
 ### Removed — Desktop integration extraction
 - Desktop integration (GNOME, KDE Plasma 6, AccountsService and shared session monitoring) has been moved to the separate [localed-desktop](https://github.com/nater1983/localed-desktop) project.
@@ -74,6 +79,8 @@ All notable changes to `localed` are documented in this file.
 - Keep desktop-specific identification and keyboard helper lifecycle management in the respective backends. Each backend retains its own session monitor instance pending backend manager development.
 
 ### Validation
+- Slackware normal regression suite: 25/25 passed; ASan/UBSan with leak detection enabled: 25/25 passed, including the integrated upstream keyboard conversion and native client tests (PR #22).
+- Native client staged installation verified x86-64 ELF, mode 0755, version and command help before the keyboard conversion merge (PR #25). Final alpha package installation and live conversion testing remain pending.
 - Live GNOME/GDM validation on Slackware with patched SysVinit session startup (2026-11-28): AccountsService personal language `es_ES.UTF-8` and GSettings personal region `de_DE.UTF-8` were applied after logout/login; GNOME Shell inherited Spanish `LANG` and German regional `LC_*` values. `localectl status`, `lang.sh` and `lang.csh` continued reporting `en_US.UTF-8` system defaults. AccountsService observation also logged the actual language value. Reboot, separate-user and extracted Plasma 6 runtime validation remain pending.
 - Desktop-independent core passed the AddressSanitizer and UndefinedBehaviorSanitizer CI workflow for PR #16, including regression and private-bus reconnect testing.
 - Earlier desktop-integration validation (before extraction): All five existing Meson test suites passed with the Plasma 6 backend enabled after each Phase 2 refactoring stage (zero failures). Live desktop testing of the extracted companion remains separate from core release validation.
