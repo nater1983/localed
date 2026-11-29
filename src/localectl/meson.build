@@ -1,0 +1,10 @@
+# Native client is deliberately not installed until command parity is reached.
+# The top-level Meson build continues to install slack/localectl.
+native_localectl = executable(
+  'localectl',
+  ['localectl.c', 'localectl-dbus.c'],
+  dependencies          : [glib_dep, gio_dep],
+  include_directories   : config_h_inc,
+  install               : false,
+  gnu_symbol_visibility : 'hidden',
+)

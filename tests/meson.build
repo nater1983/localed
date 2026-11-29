@@ -99,3 +99,9 @@ xkb_validation_test = executable(
   include_directories : include_directories('../src'),
 )
 test('XKB keymap compilation validation', xkb_validation_test)
+
+# Native localectl smoke tests do not require a running system bus.
+test('native localectl help', native_localectl, args : ['--help'])
+test('native localectl version', native_localectl, args : ['--version'])
+test('native localectl rejects unsupported commands', native_localectl,
+     args : ['not-a-command'], should_fail : true)

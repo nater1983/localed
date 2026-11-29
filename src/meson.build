@@ -18,3 +18,5 @@ executable(
   install_dir           : get_option('libexecdir'),
   gnu_symbol_visibility : 'hidden',
 )
+
+subdir('localectl')
