@@ -4,6 +4,11 @@ All notable changes to `localed` are documented in this file.
 
 ## [Unreleased]
 
+### Security and stability
+- Retire the authorization session immediately on D-Bus name loss or transport failure instead of waiting for the reconnect timer. Reject successful authorization replies from a closed or obsolete connection.
+- Bound managed configuration reads to 1 MiB, reject nonregular files, final-component symlinks and embedded NUL bytes, and reject nonregular destinations before replacement. Preserve the pathname replacement regression using a deterministic test hook instead of a FIFO.
+- Set a fixed working directory for runtime loadkeys invocation.
+
 ### Added
 - Cover system locale inheritance for LANG, LANGUAGE and all twelve LC_* categories by sourcing isolated generated shell scripts and checking locale1 properties. Use one literal assignment parser for reads and writes; recover from lang.csh only when lang.sh is missing and monitor both files.
 - Add upstream-style 30-second idle termination with monotonic D-Bus activity tracking and pending PolicyKit request accounting. Inhibit exit during reconnection, pending resync and managed desktop companion ownership.

@@ -193,6 +193,9 @@ rcl_schedule_reconnect(RclState *state, const gchar *reason)
   if (state->reconnect_id)
     return;
 
+  /* Retire the old authorization session immediately, not after the
+   * reconnect delay. A replaced instance must not commit pending writes. */
+  rcl_daemon_shutdown(state->daemon);
   g_warning("%s; scheduling reconnect in %d ms",
             reason, RECONNECT_DELAY_MS);
   {
@@ -303,6 +306,9 @@ rcl_main_name_acquired(GDBusConnection *connection,
 {
   RclState *state = user_data;
 
+  if (state->reconnect_id || state->exiting || state->reconnecting)
+    return;
+
   state->has_name = TRUE;
   rcl_daemon_note_activity(state->daemon);
 
@@ -338,6 +344,7 @@ rcl_main_name_lost(GDBusConnection *connection,
     return;
 
   LOG(state, "D-Bus name lost: %s", name);
+  rcl_daemon_shutdown(state->daemon);
   rcl_stop_desktop_companion(state);
 
   if (!state->has_name)

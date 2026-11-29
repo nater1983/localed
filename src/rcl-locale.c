@@ -308,7 +308,7 @@ read_x11_keyboard_conf( const gchar *path,
   *out_variant = g_strdup( "" );
   *out_options = g_strdup( "" );
 
-  if( !g_file_get_contents( path, &contents, NULL, &error ) )
+  if( !rcl_file_read_config( path, &contents, NULL, &error ) )
   {
     /*
      * A missing Xorg snippet is a normal unconfigured state.  Other read
@@ -474,7 +474,7 @@ rcl_read_rc_keymap( const gchar *path )
   gchar  *result   = NULL;
   gsize   i;
 
-  if( !g_file_get_contents( path, &contents, NULL, NULL ) )
+  if( !rcl_file_read_config( path, &contents, NULL, NULL ) )
     return g_strdup( "" );
 
   lines = g_strsplit( contents, "\n", -1 );
@@ -636,7 +636,7 @@ rcl_read_rc_keymap_toggle( const gchar *path )
   gchar *contents = NULL;
   gchar *result;
 
-  if( !g_file_get_contents( path, &contents, NULL, NULL ) )
+  if( !rcl_file_read_config( path, &contents, NULL, NULL ) )
     return g_strdup( "" );
 
   result = g_strstrip( contents );  /* in-place, returns same pointer */
@@ -809,12 +809,12 @@ rcl_read_system_locale(void)
 
   /* Match the writer's authority and recovery rules: only an absent
    * lang.sh permits fallback to lang.csh, not an empty or unreadable one. */
-  if (!g_file_get_contents(RCL_LANG_SH_FILE, &contents, &length, &error))
+  if (!rcl_file_read_config(RCL_LANG_SH_FILE, &contents, &length, &error))
   {
     if (!g_error_matches(error, G_FILE_ERROR, G_FILE_ERROR_NOENT))
       return table;
     g_clear_error(&error);
-    if (!g_file_get_contents(RCL_LANG_CSH_FILE, &contents, &length, NULL))
+    if (!rcl_file_read_config(RCL_LANG_CSH_FILE, &contents, &length, NULL))
       return table;
     csh = TRUE;
   }
@@ -1454,7 +1454,9 @@ on_check_done( GObject *source, GAsyncResult *res, gpointer user_data )
    * Cancellation can race with a successful PolicyKit reply. Check the
    * daemon-session cancellable before performing any privileged file update.
    */
-  if( g_cancellable_is_cancelled( ctx->cancellable ) )
+  if( g_cancellable_is_cancelled( ctx->cancellable ) ||
+      g_dbus_connection_is_closed(ctx->auth_connection) ||
+      ctx->daemon->priv->connection != ctx->auth_connection )
   {
     g_dbus_method_invocation_return_dbus_error(
       ctx->invocation,
@@ -1515,7 +1517,8 @@ check_polkit_async( AuthCtx *ctx, const gchar *action_id, gboolean interactive )
   const gchar *sender;
   guint flags;
 
-  if( !priv->connection || g_dbus_connection_is_closed(priv->connection) )
+  if( !priv->connection || !priv->auth_cancellable ||
+      g_dbus_connection_is_closed(priv->connection) )
   {
     g_dbus_method_invocation_return_dbus_error(
       ctx->invocation,

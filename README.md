@@ -276,6 +276,12 @@ when `lang.sh` is absent), not `/etc/locale.conf`. Both scripts are watched. The
 keymap is managed through Slackware's `rc.keymap` script, not
 `/etc/vconsole.conf`.
 
+Managed configuration files must be regular files (not symbolic links,
+FIFOs or devices), at most 1 MiB each. Reads reject embedded NUL bytes.
+This prevents special-file blocking and unbounded configuration reads;
+keep the configured directories administrator-owned and non-writable by
+unprivileged users.
+
 ## System locale updates
 
 The bundled `localectl` uses standard `SetLocale` for ordinary locale
