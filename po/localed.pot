@@ -238,3 +238,163 @@ msgstr ""
 #: src/rcl-xkb-validation.c
 msgid "Specified XKB keymap cannot be compiled"
 msgstr ""
+
+#: src/localectl/localectl.c:30
+msgid "Show program version"
+msgstr ""
+
+#: src/localectl/localectl.c:32
+msgid "Do not ask for authentication"
+msgstr ""
+
+#: src/localectl/localectl.c:34
+msgid "Do not convert between console and X11 keymaps"
+msgstr ""
+
+#: src/localectl/localectl.c:36
+msgid "Show full values (the default; never truncated)"
+msgstr ""
+
+#: src/localectl/localectl.c:38
+msgid "Remote host (not supported)"
+msgstr ""
+
+#: src/localectl/localectl.c:38
+msgid "HOST"
+msgstr ""
+
+#: src/localectl/localectl.c:40
+msgid "Local container (not supported)"
+msgstr ""
+
+#: src/localectl/localectl.c:40
+msgid "MACHINE"
+msgstr ""
+
+#: src/localectl/localectl.c:42
+msgid "Do not use a pager"
+msgstr ""
+
+#: src/localectl/localectl.c:55
+msgid "COMMAND [ARGUMENT...]"
+msgstr ""
+
+#: src/localectl/localectl.c:57
+msgid "Control system locale and keyboard settings (development client).\n\nCommands:\n  status                         Show current settings\n  list-locales [FILTER]          List available locales\n  set-locale LOCALE | KEY=value [...]  Set system locale variables\n  unset-locale KEY [...]         Remove named locale variables\n  list-keymaps [FILTER]          List available console keymaps\n  set-keymap KEYMAP [TOGGLE]     Set the console keymap\n  set-x11-keymap LAYOUT [MODEL [VARIANT [OPTIONS]]]\n                                 Set the X11 keyboard layout\n  list-x11-keymap-models [FILTER]\n  list-x11-keymap-layouts [FILTER]\n  list-x11-keymap-variants [LAYOUT] [FILTER]\n  list-x11-keymap-options [FILTER]"
+msgstr ""
+
+#: src/localectl/localectl.c:79
+msgid "Remote hosts and container machines are not supported"
+msgstr ""
+
+#: src/localectl/localectl.c:190
+msgid "Unsupported command in development client"
+msgstr ""
+
+#: src/localectl/localectl.c:194
+msgid "Unexpected command arguments"
+msgstr ""
+
+#: src/localectl/localectl-dbus.c:97 src/localectl/localectl-xkb.c:48
+#, c-format
+msgid "Missing or invalid locale1 property: %s"
+msgstr ""
+
+#: src/localectl/localectl-dbus.c:135
+msgid "System Locale"
+msgstr ""
+
+#: src/localectl/localectl-dbus.c:135
+msgid "n/a"
+msgstr ""
+
+#: src/localectl/localectl-dbus.c:136
+msgid "VC Keymap"
+msgstr ""
+
+#: src/localectl/localectl-dbus.c:136 src/localectl/localectl-dbus.c:140
+msgid "(unset)"
+msgstr ""
+
+#: src/localectl/localectl-dbus.c:138
+msgid "VC Keymap Tgl"
+msgstr ""
+
+#: src/localectl/localectl-dbus.c:140
+msgid "X11 Layout"
+msgstr ""
+
+#: src/localectl/localectl-dbus.c:142
+msgid "X11 Model"
+msgstr ""
+
+#: src/localectl/localectl-dbus.c:143
+msgid "X11 Variant"
+msgstr ""
+
+#: src/localectl/localectl-dbus.c:144
+msgid "X11 Options"
+msgstr ""
+
+#: src/localectl/localectl-locale.c:32
+msgid "unset-locale requires at least one locale variable"
+msgstr ""
+
+#: src/localectl/localectl-locale.c:33
+msgid "set-locale requires a locale or KEY=value arguments"
+msgstr ""
+
+#: src/localectl/localectl-locale.c:54
+msgid "A bare locale must not be empty"
+msgstr ""
+
+#: src/localectl/localectl-locale.c:59
+#, c-format
+msgid "Expected KEY=value: %s"
+msgstr ""
+
+#: src/localectl/localectl-locale.c:66
+#, c-format
+msgid "Unknown locale variable: %s"
+msgstr ""
+
+#: src/localectl/localectl-locale.c:71
+#, c-format
+msgid "Duplicate locale variable: %s"
+msgstr ""
+
+#: src/localectl/localectl-locale.c:80
+#, c-format
+msgid "Invalid value for %s"
+msgstr ""
+
+#: src/localectl/localectl-keymap.c:16
+msgid "set-keymap requires KEYMAP [TOGGLE]"
+msgstr ""
+
+#: src/localectl/localectl-keymap.c:23
+#, c-format
+msgid "Invalid console keymap name: %s"
+msgstr ""
+
+#: src/localectl/localectl-keymap.c:104
+msgid "No readable console keymap directory found"
+msgstr ""
+
+#: src/localectl/localectl-xkb.c:20
+msgid "set-x11-keymap requires LAYOUT [MODEL [VARIANT [OPTIONS]]]"
+msgstr ""
+
+#: src/localectl/localectl-xkb.c:26 src/localectl/localectl-xkb.c:53
+#, c-format
+msgid "Invalid X11 keyboard value for %s"
+msgstr ""
+
+#: src/localectl/localectl-xkb.c:147
+msgid "Cannot find XKB base.lst; is xkeyboard-config installed?"
+msgstr ""
+
+#: src/localectl/localectl-pager.c:48
+#, c-format
+msgid "Cannot write output: %s"
+msgstr ""

@@ -10,6 +10,7 @@
 #include "localectl-locale.h"
 #include "localectl-keymap.h"
 #include "localectl-xkb.h"
+#include "localectl-pager.h"
 
 int
 main(int argc, char **argv)
@@ -38,7 +39,7 @@ main(int argc, char **argv)
         { "machine", 'M', 0, G_OPTION_ARG_STRING, &machine,
           N_("Local container (not supported)"), N_("MACHINE") },
         { "no-pager", 0, 0, G_OPTION_ARG_NONE, &no_pager,
-          N_("Do not use a pager (development client prints directly)"), NULL },
+          N_("Do not use a pager"), NULL },
         { NULL }
     };
     g_autoptr(GOptionContext) context = NULL;
@@ -89,7 +90,8 @@ main(int argc, char **argv)
     if (g_str_equal(command, "list-locales")) {
         if (argc > 3)
             goto unexpected;
-        if (!localectl_list_locales(argc == 3 ? argv[2] : NULL, &error))
+        g_auto(GStrv) names = localectl_collect_locales(argc == 3 ? argv[2] : NULL, &error);
+        if (!names || !localectl_output_lines((const gchar * const *) names, no_pager, &error))
             goto fail;
         return EXIT_SUCCESS;
     }
@@ -97,7 +99,8 @@ main(int argc, char **argv)
     if (g_str_equal(command, "list-keymaps")) {
         if (argc > 3)
             goto unexpected;
-        if (!localectl_list_keymaps(argc == 3 ? argv[2] : NULL, &error))
+        g_auto(GStrv) names = localectl_collect_keymaps(NULL, argc == 3 ? argv[2] : NULL, &error);
+        if (!names || !localectl_output_lines((const gchar * const *) names, no_pager, &error))
             goto fail;
         return EXIT_SUCCESS;
     }
@@ -128,7 +131,8 @@ main(int argc, char **argv)
         const gchar *layout = variants && argc >= 3 ? argv[2] : NULL;
         const gchar *filter = variants ? (argc == 4 ? argv[3] : NULL)
                                         : (argc == 3 ? argv[2] : NULL);
-        if (!localectl_list_xkb((LocalectlXkbSection) i, layout, filter, &error))
+        g_auto(GStrv) names = localectl_collect_xkb((LocalectlXkbSection) i, layout, filter, &error);
+        if (!names || !localectl_output_lines((const gchar * const *) names, no_pager, &error))
             goto fail;
         return EXIT_SUCCESS;
     }

@@ -9,6 +9,6 @@
 GStrv localectl_parse_locale(gint argc, const gchar * const *argv,
                              gboolean unset, gboolean *update,
                              GError **error);
-gboolean localectl_list_locales(const gchar *filter, GError **error);
+GStrv localectl_collect_locales(const gchar *filter, GError **error);
 
 #endif

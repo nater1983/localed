@@ -92,24 +92,25 @@ localectl_parse_locale(gint argc, const gchar * const *argv,
     return (GStrv) g_ptr_array_free(g_steal_pointer(&assignments), FALSE);
 }
 
-gboolean
-localectl_list_locales(const gchar *filter, GError **error)
+GStrv
+localectl_collect_locales(const gchar *filter, GError **error)
 {
     g_autoptr(GSubprocess) process = NULL;
     g_autofree gchar *output = NULL;
     g_autofree gchar *needle = NULL;
     g_auto(GStrv) lines = NULL;
+    g_autoptr(GPtrArray) result = g_ptr_array_new_with_free_func(g_free);
 
     /* glibc's locale utility knows the archive and directory formats.
      * No shell or PATH lookup is needed on Slackware. */
     process = g_subprocess_new(G_SUBPROCESS_FLAGS_STDOUT_PIPE, error,
                                "/usr/bin/locale", "-a", NULL);
     if (process == NULL)
-        return FALSE;
+        return NULL;
     if (!g_subprocess_communicate_utf8(process, NULL, NULL, &output, NULL, error))
-        return FALSE;
+        return NULL;
     if (!g_subprocess_wait_check(process, NULL, error))
-        return FALSE;
+        return NULL;
 
     if (filter != NULL && *filter)
         needle = g_ascii_strdown(filter, -1);
@@ -124,7 +125,8 @@ localectl_list_locales(const gchar *filter, GError **error)
             if (strstr(lower, needle) == NULL)
                 continue;
         }
-        g_print("%s\n", lines[i]);
+        g_ptr_array_add(result, g_strdup(lines[i]));
     }
-    return TRUE;
+    g_ptr_array_add(result, NULL);
+    return (GStrv) g_ptr_array_free(g_steal_pointer(&result), FALSE);
 }

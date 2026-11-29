@@ -15,3 +15,4 @@ src/localectl/localectl-dbus.c
 src/localectl/localectl-locale.c
 src/localectl/localectl-keymap.c
 src/localectl/localectl-xkb.c
+src/localectl/localectl-pager.c

@@ -11,6 +11,5 @@ gboolean localectl_parse_keymap(gint argc, const gchar * const *argv,
 /* NULL directories selects the daemon's standard keymap locations. */
 GStrv localectl_collect_keymaps(const gchar * const *directories,
                                 const gchar *filter, GError **error);
-gboolean localectl_list_keymaps(const gchar *filter, GError **error);
 
 #endif

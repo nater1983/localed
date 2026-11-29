@@ -123,13 +123,3 @@ localectl_collect_keymaps(const gchar * const *directories,
     return (GStrv) g_ptr_array_free(g_steal_pointer(&result), FALSE);
 }
 
-gboolean
-localectl_list_keymaps(const gchar *filter, GError **error)
-{
-    g_auto(GStrv) names = localectl_collect_keymaps(NULL, filter, error);
-    if (names == NULL)
-        return FALSE;
-    for (guint i = 0; names[i]; i++)
-        g_print("%s\n", names[i]);
-    return TRUE;
-}

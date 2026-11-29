@@ -18,7 +18,7 @@ GStrv localectl_resolve_xkb(gint argc, const gchar * const *argv,
                             GVariant *properties, GError **error);
 GStrv localectl_parse_xkb_list(const gchar *contents, LocalectlXkbSection section,
                                const gchar *layout, const gchar *filter);
-gboolean localectl_list_xkb(LocalectlXkbSection section, const gchar *layout,
+GStrv localectl_collect_xkb(LocalectlXkbSection section, const gchar *layout,
                              const gchar *filter, GError **error);
 
 #endif

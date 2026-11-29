@@ -121,8 +121,8 @@ localectl_parse_xkb_list(const gchar *contents, LocalectlXkbSection section,
     return (GStrv) g_ptr_array_free(g_steal_pointer(&result), FALSE);
 }
 
-gboolean
-localectl_list_xkb(LocalectlXkbSection section, const gchar *layout,
+GStrv
+localectl_collect_xkb(LocalectlXkbSection section, const gchar *layout,
                     const gchar *filter, GError **error)
 {
     static const gchar * const paths[] = {
@@ -131,7 +131,6 @@ localectl_list_xkb(LocalectlXkbSection section, const gchar *layout,
         "/usr/share/xkeyboard-config/rules/base.lst"
     };
     g_autofree gchar *contents = NULL;
-    g_auto(GStrv) names = NULL;
 
     for (guint i = 0; i < G_N_ELEMENTS(paths); i++) {
         g_autoptr(GError) read_error = NULL;
@@ -140,16 +139,13 @@ localectl_list_xkb(LocalectlXkbSection section, const gchar *layout,
         if (!g_error_matches(read_error, G_FILE_ERROR, G_FILE_ERROR_NOENT) &&
             !g_error_matches(read_error, G_FILE_ERROR, G_FILE_ERROR_NOTDIR)) {
             g_propagate_error(error, g_steal_pointer(&read_error));
-            return FALSE;
+            return NULL;
         }
     }
     if (!contents) {
         g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NOT_FOUND,
                             _("Cannot find XKB base.lst; is xkeyboard-config installed?"));
-        return FALSE;
+        return NULL;
     }
-    names = localectl_parse_xkb_list(contents, section, layout, filter);
-    for (guint i = 0; names[i]; i++)
-        g_print("%s\n", names[i]);
-    return TRUE;
+    return localectl_parse_xkb_list(contents, section, layout, filter);
 }

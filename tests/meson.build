@@ -157,3 +157,11 @@ test('native localectl missing X11 arguments', native_localectl,
      args : ['set-x11-keymap'], should_fail : true)
 test('native localectl rejects invalid X11 layout', native_localectl,
      args : ['--no-convert', 'set-x11-keymap', 'us,,es'], should_fail : true)
+
+native_localectl_pager_test = executable(
+  'test-localectl-pager',
+  ['test-localectl-pager.c', '../src/localectl/localectl-pager.c'],
+  dependencies        : [glib_dep, gio_dep],
+  include_directories : include_directories('../src/localectl'),
+)
+test('native localectl secure pager policy', native_localectl_pager_test)
