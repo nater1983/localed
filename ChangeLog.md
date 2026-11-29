@@ -11,6 +11,7 @@ All notable changes to `localed` are documented in this file.
 - Keep duplicate-write regression coverage through authorized locale1 calls instead of the internal AccountsService setter.
 
 ### Added
+- Pass the absolute staged localectl executable path to Python CLI tests and explicitly depend on the build target, avoiding relative-path failures under Meson.
 - Add real pseudo-terminal pager integration tests, including early quit, redirected output, --no-pager, dumb terminal, missing less fallback and ignored pager overrides.
 - Replace native CLI expected-failure smoke tests with exact exit-status and diagnostic assertions so crashes cannot satisfy negative tests; run the development branch in ASan/UBSan CI with less and Python installed.
 - Add secure terminal paging to native localectl list commands using a fixed less executable, restricted environment, LESSSECURE, explicit --no-pager bypass and direct output when less is absent. Keep status and nonterminal output unpaged.

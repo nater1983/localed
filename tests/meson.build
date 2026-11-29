@@ -156,27 +156,35 @@ test('native localectl secure pager policy', native_localectl_pager_test)
 native_localectl_python = find_program('python3')
 native_localectl_cli_script = files('test-localectl-cli.py')
 test('native localectl rejects unsupported commands', native_localectl_python,
-     args : [native_localectl_cli_script, native_localectl, 'reject', 'Unsupported command in development client', 'not-a-command'],
+     args : [native_localectl_cli_script, native_localectl.full_path(), 'reject', 'Unsupported command in development client', 'not-a-command'],
+     depends : native_localectl,
      timeout : 20)
 test('native localectl missing locale arguments', native_localectl_python,
-     args : [native_localectl_cli_script, native_localectl, 'reject', 'set-locale requires', 'set-locale'],
+     args : [native_localectl_cli_script, native_localectl.full_path(), 'reject', 'set-locale requires', 'set-locale'],
+     depends : native_localectl,
      timeout : 20)
 test('native localectl missing unset arguments', native_localectl_python,
-     args : [native_localectl_cli_script, native_localectl, 'reject', 'unset-locale requires', 'unset-locale'],
+     args : [native_localectl_cli_script, native_localectl.full_path(), 'reject', 'unset-locale requires', 'unset-locale'],
+     depends : native_localectl,
      timeout : 20)
 test('native localectl missing keymap arguments', native_localectl_python,
-     args : [native_localectl_cli_script, native_localectl, 'reject', 'set-keymap requires', '--no-convert', 'set-keymap'],
+     args : [native_localectl_cli_script, native_localectl.full_path(), 'reject', 'set-keymap requires', '--no-convert', 'set-keymap'],
+     depends : native_localectl,
      timeout : 20)
 test('native localectl rejects unsafe keymap', native_localectl_python,
-     args : [native_localectl_cli_script, native_localectl, 'reject', 'Invalid console keymap name', 'set-keymap', '--no-convert', '../us'],
+     args : [native_localectl_cli_script, native_localectl.full_path(), 'reject', 'Invalid console keymap name', 'set-keymap', '--no-convert', '../us'],
+     depends : native_localectl,
      timeout : 20)
 test('native localectl missing X11 arguments', native_localectl_python,
-     args : [native_localectl_cli_script, native_localectl, 'reject', 'set-x11-keymap requires', 'set-x11-keymap'],
+     args : [native_localectl_cli_script, native_localectl.full_path(), 'reject', 'set-x11-keymap requires', 'set-x11-keymap'],
+     depends : native_localectl,
      timeout : 20)
 test('native localectl rejects invalid X11 layout', native_localectl_python,
-     args : [native_localectl_cli_script, native_localectl, 'reject', 'Invalid X11 keyboard value', '--no-convert', 'set-x11-keymap', 'us,,es'],
+     args : [native_localectl_cli_script, native_localectl.full_path(), 'reject', 'Invalid X11 keyboard value', '--no-convert', 'set-x11-keymap', 'us,,es'],
+     depends : native_localectl,
      timeout : 20)
 
 test('native localectl terminal pager integration', native_localectl_python,
-     args : [native_localectl_cli_script, native_localectl, 'pager'],
+     args : [native_localectl_cli_script, native_localectl.full_path(), 'pager'],
+     depends : native_localectl,
      timeout : 90)
