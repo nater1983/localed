@@ -156,7 +156,7 @@ test('native localectl secure pager policy', native_localectl_pager_test)
 native_localectl_python = find_program('python3')
 native_localectl_cli_script = files('test-localectl-cli.py')
 test('native localectl rejects unsupported commands', native_localectl_python,
-     args : [native_localectl_cli_script, native_localectl.full_path(), 'reject', 'Unsupported command in development client', 'not-a-command'],
+     args : [native_localectl_cli_script, native_localectl.full_path(), 'reject', 'Unknown command', 'not-a-command'],
      depends : native_localectl,
      timeout : 20)
 test('native localectl missing locale arguments', native_localectl_python,

@@ -10,6 +10,10 @@ All notable changes to `localed` are documented in this file.
 - Retain the locale1 D-Bus interface, authorization, native configuration, transaction handling and 0.3.2 maintenance fixes.
 - Keep duplicate-write regression coverage through authorized locale1 calls instead of the internal AccountsService setter.
 
+### Changed — Native localectl installation
+- Install the native GLib/GIO localectl through Meson in bindir, replacing the legacy Bash script. Remove development-client wording and update help, translation entries and documentation.
+- Verify the staged executable is an ordinary mode-0755 ELF binary with the correct version and command coverage in SlackBuild and CI.
+
 ### Added
 - Document the native localectl commands, local-only option compatibility, secure pager, authorization behavior, Slackware extensions, staged build and sanitizer test instructions. Update localectl(1) and localed(8) to describe the client/daemon boundary.
 - Pass the absolute staged localectl executable path to Python CLI tests and explicitly depend on the build target, avoiding relative-path failures under Meson.

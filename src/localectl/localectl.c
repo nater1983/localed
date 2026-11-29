@@ -54,7 +54,7 @@ main(int argc, char **argv)
 
     context = g_option_context_new(_("COMMAND [ARGUMENT...]"));
     g_option_context_set_summary(context,
-        _("Control system locale and keyboard settings (development client).\n\n"
+        _("Control system locale and keyboard settings.\n\n"
           "Commands:\n"
           "  status                         Show current settings\n"
           "  list-locales [FILTER]          List available locales\n"
@@ -187,7 +187,7 @@ main(int argc, char **argv)
     }
 
     g_printerr("localectl: %s: %s\n",
-               _("Unsupported command in development client"), command);
+               _("Unknown command"), command);
     return EXIT_FAILURE;
 
 unexpected:

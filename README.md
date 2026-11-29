@@ -92,10 +92,9 @@ in secure mode with a restricted environment. User pager commands and hooks
 are ignored. When less is absent, output is redirected, or --no-pager is
 specified, lists are printed directly. Status is always unpaged.
 
-During the staged native-client conversion, Meson builds the C client at
-`build/src/localectl/localectl` but still installs the legacy Bash client.
-Use the build-tree binary for native-client testing until the installation
-switch is completed.
+Meson builds the C client at `build/src/localectl/localectl` and installs
+it under `bindir` (normally `/usr/bin/localectl` with `--prefix=/usr`).
+The legacy Bash client has been removed. Upgrade the daemon and client together.
 
 ## Dependencies
 
@@ -128,7 +127,7 @@ dnf install glib2-devel polkit-devel libxkbcommon-devel xkeyboard-config \
 
 ## Building
 
-Build the standalone system configuration daemon and staged native client:
+Build the standalone system configuration daemon and native client:
 
 ```sh
 meson setup build
@@ -158,13 +157,23 @@ Python 3 is needed only when tests are enabled. For memory checks:
 ```sh
 meson setup build-asan --buildtype=debug -Db_sanitize=address,undefined -Dtests=true
 meson compile -C build-asan
-ASAN_OPTIONS=detect_leaks=1:halt_on_error=1:strict_string_checks=1 \\
-UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \\
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1:strict_string_checks=1 \
+UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
 meson test -C build-asan --print-errorlogs
 ```
 
 The SlackBuild enables the test targets and runs the suite before installing
-the package. Test executables are not installed into the resulting package.
+the package. It verifies the installed native client is an ELF executable
+with the expected permissions and version. Test executables are not installed
+into the resulting package. To verify a staged install without changing the host:
+
+```sh
+stage=$(mktemp -d)
+meson install -C build --destdir "$stage"
+# For a build configured with --prefix=/usr and the default bindir:
+python3 tests/test-localectl-install.py build/src/localectl/localectl "$stage/usr/bin/localectl"
+rm -rf -- "$stage"
+```
 
 ### Common Meson options
 

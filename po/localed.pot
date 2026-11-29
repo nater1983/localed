@@ -280,7 +280,7 @@ msgid "COMMAND [ARGUMENT...]"
 msgstr ""
 
 #: src/localectl/localectl.c:57
-msgid "Control system locale and keyboard settings (development client).\n\nCommands:\n  status                         Show current settings\n  list-locales [FILTER]          List available locales\n  set-locale LOCALE | KEY=value [...]  Set system locale variables\n  unset-locale KEY [...]         Remove named locale variables\n  list-keymaps [FILTER]          List available console keymaps\n  set-keymap KEYMAP [TOGGLE]     Set the console keymap\n  set-x11-keymap LAYOUT [MODEL [VARIANT [OPTIONS]]]\n                                 Set the X11 keyboard layout\n  list-x11-keymap-models [FILTER]\n  list-x11-keymap-layouts [FILTER]\n  list-x11-keymap-variants [LAYOUT] [FILTER]\n  list-x11-keymap-options [FILTER]"
+msgid "Control system locale and keyboard settings.\n\nCommands:\n  status                         Show current settings\n  list-locales [FILTER]          List available locales\n  set-locale LOCALE | KEY=value [...]  Set system locale variables\n  unset-locale KEY [...]         Remove named locale variables\n  list-keymaps [FILTER]          List available console keymaps\n  set-keymap KEYMAP [TOGGLE]     Set the console keymap\n  set-x11-keymap LAYOUT [MODEL [VARIANT [OPTIONS]]]\n                                 Set the X11 keyboard layout\n  list-x11-keymap-models [FILTER]\n  list-x11-keymap-layouts [FILTER]\n  list-x11-keymap-variants [LAYOUT] [FILTER]\n  list-x11-keymap-options [FILTER]"
 msgstr ""
 
 #: src/localectl/localectl.c:79
@@ -288,7 +288,7 @@ msgid "Remote hosts and container machines are not supported"
 msgstr ""
 
 #: src/localectl/localectl.c:190
-msgid "Unsupported command in development client"
+msgid "Unknown command"
 msgstr ""
 
 #: src/localectl/localectl.c:194

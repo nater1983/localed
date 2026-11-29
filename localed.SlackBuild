@@ -112,7 +112,10 @@ meson setup "${MESON_ARGS[@]}" \
 DESTDIR="$PKG" "$NINJA" install || exit 1
 cd "$SRC"
 
-# localectl is installed by meson (install_data).
+# Meson installs the native localectl executable. Reject stale scripts or
+# incorrect permissions before creating the package.
+python3 tests/test-localectl-install.py \
+  "$SRC/meson-build/src/localectl/localectl" "$PKG/usr/bin/localectl" || exit 1
 
 # Strip ELF binaries without splitting package paths containing whitespace.
 find "$PKG" -type f -print0 |
