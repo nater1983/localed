@@ -104,9 +104,10 @@ with tempfile.TemporaryDirectory(prefix="localed-idle-") as tmp:
         try:
             if owned():
                 result = bus_call("GetConnectionUnixProcessID", NAME)
-                pid = int(re.search(r"uint32 (\d+)", result).group(1))
-                os.kill(pid, signal.SIGTERM)
-                until(lambda: not owned(), seconds=5)
+                match = re.fullmatch(r"\(uint32 (\d+),\)", result)
+                if match:
+                    os.kill(int(match.group(1)), signal.SIGTERM)
+                    until(lambda: not owned(), seconds=5)
         except (subprocess.SubprocessError, ProcessLookupError, AssertionError):
             pass
         bus.terminate()
