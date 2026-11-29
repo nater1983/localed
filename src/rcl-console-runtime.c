@@ -72,6 +72,8 @@ run_loadkeys(const gchar *program, const gchar *tty, gboolean utf8,
   g_autoptr(GSubprocessLauncher) launcher =
     g_subprocess_launcher_new(G_SUBPROCESS_FLAGS_STDOUT_SILENCE);
   g_subprocess_launcher_set_environ(launcher, env);
+  /* Never inherit an arbitrary working directory for loadkeys lookup. */
+  g_subprocess_launcher_set_cwd(launcher, "/");
   g_autoptr(GSubprocess) child = g_subprocess_launcher_spawnv(launcher, argv, error);
   if (!child)
     return RCL_CONSOLE_FAILED;
