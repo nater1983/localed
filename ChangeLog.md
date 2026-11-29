@@ -48,6 +48,7 @@ All notable changes to `localed` are documented in this file.
 - Keep desktop-specific identification and keyboard helper lifecycle management in the respective backends. Each backend retains its own session monitor instance pending backend manager development.
 
 ### Validation
+- Live GNOME/GDM validation on Slackware with patched SysVinit session startup (2026-11-28): AccountsService personal language `es_ES.UTF-8` and GSettings personal region `de_DE.UTF-8` were applied after logout/login; GNOME Shell inherited Spanish `LANG` and German regional `LC_*` values. `localectl status`, `lang.sh` and `lang.csh` continued reporting `en_US.UTF-8` system defaults. AccountsService observation also logged the actual language value. Reboot, separate-user and extracted Plasma 6 runtime validation remain pending.
 - Desktop-independent core passed the AddressSanitizer and UndefinedBehaviorSanitizer CI workflow for PR #16, including regression and private-bus reconnect testing.
 - Earlier desktop-integration validation (before extraction): All five existing Meson test suites passed with the Plasma 6 backend enabled after each Phase 2 refactoring stage (zero failures). Live desktop testing of the extracted companion remains separate from core release validation.
 - Verified AccountsService-only locale synchronization on Plasma 6.7.6 with an elogind TTY login session, switching between es_ES.UTF-8 and en_US.UTF-8 after removing the desktop-specific monitor.
