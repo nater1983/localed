@@ -2,7 +2,8 @@
 # The top-level Meson build continues to install slack/localectl.
 native_localectl = executable(
   'localectl',
-  ['localectl.c', 'localectl-dbus.c', 'localectl-locale.c'],
+  ['localectl.c', 'localectl-dbus.c', 'localectl-locale.c', 'localectl-keymap.c',
+   '../rcl-keymap-validation.c'],
   dependencies          : [glib_dep, gio_dep],
   include_directories   : config_h_inc,
   install               : false,

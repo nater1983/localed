@@ -8,6 +8,12 @@ static const gchar *const default_dirs[] = {
   "/usr/share/keymaps", "/usr/share/kbd/keymaps", "/usr/lib/kbd/keymaps", NULL
 };
 
+const gchar *const *
+rcl_keymap_default_directories(void)
+{
+  return default_dirs;
+}
+
 gboolean
 rcl_keymap_name_is_valid(const gchar *name)
 {
@@ -54,7 +60,7 @@ rcl_keymap_is_installed(const gchar *name, const gchar *const *directories)
   g_autofree gchar *plain = g_strconcat(name, ".map", NULL);
   g_autofree gchar *compressed = g_strconcat(name, ".map.gz", NULL);
   if (!directories)
-    directories = default_dirs;
+    directories = rcl_keymap_default_directories();
   for (guint i = 0; directories[i]; i++)
     if (directory_has_keymap(directories[i], plain, compressed, 0))
       return TRUE;

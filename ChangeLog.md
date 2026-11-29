@@ -11,6 +11,8 @@ All notable changes to `localed` are documented in this file.
 - Keep duplicate-write regression coverage through authorized locale1 calls instead of the internal AccountsService setter.
 
 ### Added
+- Add native localectl list-keymaps and set-keymap with a shared console keymap name validator and directory locations, optional toggle, explicit resets and global or command-position --no-convert.
+- Enumerate installed console maps and readable aliases without external utilities, deduplicate and sort names, avoid symlink-directory recursion, and add isolated parser and filesystem regression tests.
 - Expose native localectl list-locales, set-locale and unset-locale; retain the standard SetLocale path and UpdateLocale for explicit removals or LANGUAGE preferences, with client-side argument checks and daemon-side authoritative validation.
 - Add --no-ask-password and accept --no-pager while native list output is unpaged; enumerate installed glibc locales through the absolute locale utility without a shell.
 - Cover locale assignment parsing, extension routing, invalid arguments and locale enumeration with regression tests.

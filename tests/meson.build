@@ -129,3 +129,16 @@ test('native localectl missing locale arguments', native_localectl,
      args : ['set-locale'], should_fail : true)
 test('native localectl missing unset arguments', native_localectl,
      args : ['unset-locale'], should_fail : true)
+
+native_localectl_keymap_test = executable(
+  'test-localectl-keymap',
+  ['test-localectl-keymap.c', '../src/localectl/localectl-keymap.c',
+   '../src/rcl-keymap-validation.c'],
+  dependencies        : [glib_dep, gio_dep],
+  include_directories : include_directories('../src/localectl'),
+)
+test('native localectl console keymaps', native_localectl_keymap_test)
+test('native localectl missing keymap arguments', native_localectl,
+     args : ['--no-convert', 'set-keymap'], should_fail : true)
+test('native localectl rejects unsafe keymap', native_localectl,
+     args : ['set-keymap', '--no-convert', '../us'], should_fail : true)

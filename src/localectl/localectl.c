@@ -8,6 +8,7 @@
 
 #include "localectl-dbus.h"
 #include "localectl-locale.h"
+#include "localectl-keymap.h"
 
 int
 main(int argc, char **argv)
@@ -15,6 +16,7 @@ main(int argc, char **argv)
     gboolean version = FALSE;
     gboolean interactive = TRUE;
     gboolean no_pager = FALSE;
+    gboolean convert = TRUE;
     gboolean update = FALSE;
     gboolean unset;
     const gchar *command;
@@ -23,6 +25,8 @@ main(int argc, char **argv)
           N_("Show program version"), NULL },
         { "no-ask-password", 0, G_OPTION_FLAG_REVERSE, G_OPTION_ARG_NONE,
           &interactive, N_("Do not ask for authentication"), NULL },
+        { "no-convert", 0, G_OPTION_FLAG_REVERSE, G_OPTION_ARG_NONE,
+          &convert, N_("Do not convert between console and X11 keymaps"), NULL },
         { "no-pager", 0, 0, G_OPTION_ARG_NONE, &no_pager,
           N_("Do not use a pager (development client prints directly)"), NULL },
         { NULL }
@@ -44,7 +48,9 @@ main(int argc, char **argv)
           "  status                         Show current settings\n"
           "  list-locales [FILTER]          List available locales\n"
           "  set-locale LOCALE | KEY=value [...]  Set system locale variables\n"
-          "  unset-locale KEY [...]         Remove named locale variables"));
+          "  unset-locale KEY [...]         Remove named locale variables\n"
+          "  list-keymaps [FILTER]          List available console keymaps\n"
+          "  set-keymap KEYMAP [TOGGLE]     Set the console keymap"));
     g_option_context_add_main_entries(context, options, GETTEXT_PACKAGE);
 
     if (!g_option_context_parse(context, &argc, &argv, &error))
@@ -60,6 +66,27 @@ main(int argc, char **argv)
         if (argc > 3)
             goto unexpected;
         if (!localectl_list_locales(argc == 3 ? argv[2] : NULL, &error))
+            goto fail;
+        return EXIT_SUCCESS;
+    }
+
+    if (g_str_equal(command, "list-keymaps")) {
+        if (argc > 3)
+            goto unexpected;
+        if (!localectl_list_keymaps(argc == 3 ? argv[2] : NULL, &error))
+            goto fail;
+        return EXIT_SUCCESS;
+    }
+
+    if (g_str_equal(command, "set-keymap")) {
+        const gchar *keymap = NULL, *toggle = NULL;
+        if (!localectl_parse_keymap(argc - 2,
+                (const gchar * const *) (argv + 2), &keymap, &toggle, &error))
+            goto fail;
+        connection = localectl_connect(&error);
+        if (connection == NULL ||
+            !localectl_set_keymap(connection, keymap, toggle,
+                                  convert, interactive, &error))
             goto fail;
         return EXIT_SUCCESS;
     }
