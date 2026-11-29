@@ -65,6 +65,7 @@ jobs:
             --buildtype=debug \
             -Db_sanitize=address,undefined \
             -Dtests=false \
+            -Dconsole-runtime=false \
             -Dlang_sh="$RUNNER_TEMP/localed-test-config/lang.sh" \
             -Drc_keymap="$RUNNER_TEMP/localed-test-config/rc.keymap" \
             -Dx11_keyboard_conf="$RUNNER_TEMP/localed-test-config/00-keyboard.conf"

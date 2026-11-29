@@ -327,6 +327,24 @@ The table is read from the configured package data path, not from a
 caller-controlled environment variable. Actual keymap files remain
 owned by the kbd package.
 
+### Runtime console keymap application
+
+After an authorized console update (including an X11 conversion) commits
+successfully, localed attempts to load the new primary and optional toggle
+map using `/usr/bin/loadkeys -q -C /dev/tty0` and `-u` in Unicode console
+mode. This is a direct invocation with a restricted environment, not a
+shell or a systemd service. The daemon skips unchanged maps, empty primary
+maps, and absent/non-VT consoles. The child is killed and reaped on a
+five-second timeout; this wait temporarily blocks the daemon's request
+handling without re-entering its main context. Runtime failures are logged,
+not returned as failed configuration writes, matching upstream's best-effort
+reload policy. No runtime operation is attempted after a failed transaction.
+The existing Slackware boot script and toggle sidecar format are unchanged;
+the boot script still loads only the primary map. This phase adds live toggle
+application, not toggle restoration at boot. For isolated daemon builds,
+use `-Dconsole-runtime=false` (default true). Unit and private-bus tests
+never invoke the real loadkeys or touch the live console.
+
 ## Adding a translation
 
 1. Add the language code to `po/LINGUAS` (one code per line).

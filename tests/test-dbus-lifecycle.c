@@ -433,6 +433,7 @@ static void
 test_authorized_x11_keyboard_update(Fixture *fixture, gconstpointer user_data)
 {
   GError *error = NULL;
+  guint runtime_before = rcl_locale_test_runtime_count();
   GDBusConnection *daemon_bus = connect_test_bus(fixture->address);
   GDBusConnection *polkit_bus = connect_test_bus(fixture->address);
   GDBusNodeInfo *node = g_dbus_node_info_new_for_xml(test_polkit_xml, &error);
@@ -487,6 +488,7 @@ test_authorized_x11_keyboard_update(Fixture *fixture, gconstpointer user_data)
   iterate_until(&polkit_fixture, polkit_condition, 5000);
   g_assert_true(polkit_fixture.check_seen);
   g_assert_no_error(polkit_fixture.client_error);
+  g_assert_cmpuint(rcl_locale_test_runtime_count(), ==, runtime_before + 1);
 
   g_assert_true(g_file_get_contents(expected_path, &contents,
                                     &contents_len, &error));
@@ -525,6 +527,7 @@ test_authorized_x11_keyboard_update(Fixture *fixture, gconstpointer user_data)
   g_assert_true(g_file_get_contents(RCL_RC_KEYMAP_FILE, &contents,
                                     &contents_len, &error));
   g_assert_no_error(error);
+  g_assert_cmpuint(rcl_locale_test_runtime_count(), ==, runtime_before + 2);
   g_assert_nonnull(strstr(contents, "loadkeys \"uk\""));
   g_free(contents);
 
@@ -679,9 +682,39 @@ test_authorized_x11_keyboard_update(Fixture *fixture, gconstpointer user_data)
     g_assert_cmpstr(after, ==, "gb");
     g_clear_pointer(&after, g_free);
 
+    g_assert_cmpuint(rcl_locale_test_runtime_count(), ==, runtime_before + 2);
     g_free(before_keymap);
     g_free(before_toggle);
     g_free(before_x11);
+  }
+
+  /* A failed runtime application is logged but committed configuration
+   * still succeeds. An unchanged request must not reapply the console. */
+  for (guint i = 0; i < 2; i++)
+  {
+    if (i == 0)
+    {
+      rcl_locale_test_runtime_fail_next();
+      g_test_expect_message(NULL, G_LOG_LEVEL_WARNING,
+                            "*Console keymap saved but runtime application failed*");
+    }
+    polkit_fixture.client_done = FALSE;
+    g_clear_error(&polkit_fixture.client_error);
+    g_dbus_connection_call(fixture->client, g_dbus_connection_get_unique_name(daemon_bus),
+      "/org/freedesktop/locale1", "org.freedesktop.locale1", "SetVConsoleKeyboard",
+      g_variant_new("(ssbb)", "de", "us", FALSE, TRUE),
+      NULL, G_DBUS_CALL_FLAGS_NONE, 5000, NULL,
+      polkit_client_call_done, &polkit_fixture);
+    iterate_until(&polkit_fixture, polkit_condition, 5000);
+    g_assert_no_error(polkit_fixture.client_error);
+    if (i == 0)
+      g_test_assert_expected_messages();
+    g_assert_cmpuint(rcl_locale_test_runtime_count(), ==, runtime_before + 3);
+    g_assert_true(g_file_get_contents(RCL_RC_KEYMAP_FILE, &contents, NULL, &error));
+    g_assert_no_error(error);
+    g_assert_nonnull(strstr(contents, "loadkeys \"de\""));
+    g_free(contents);
+    contents = NULL;
   }
 
   polkit_fixture_free(&polkit_fixture);

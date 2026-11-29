@@ -57,3 +57,10 @@ option(
   description : 'Build and register the automated test suite',
 )
 
+
+option(
+  'console-runtime',
+  type        : 'boolean',
+  value       : true,
+  description : 'Apply committed keymap changes to the live Linux console (disable for isolated daemon testing)',
+)
