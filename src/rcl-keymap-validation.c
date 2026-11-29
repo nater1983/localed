@@ -8,6 +8,12 @@ static const gchar *const default_dirs[] = {
   "/usr/share/keymaps", "/usr/share/kbd/keymaps", "/usr/lib/kbd/keymaps", NULL
 };
 
+const gchar *const *
+rcl_keymap_default_directories(void)
+{
+  return default_dirs;
+}
+
 gboolean
 rcl_keymap_name_is_valid(const gchar *name)
 {
@@ -54,7 +60,7 @@ rcl_keymap_is_installed(const gchar *name, const gchar *const *directories)
   g_autofree gchar *plain = g_strconcat(name, ".map", NULL);
   g_autofree gchar *compressed = g_strconcat(name, ".map.gz", NULL);
   if (!directories)
-    directories = default_dirs;
+    directories = rcl_keymap_default_directories();
   for (guint i = 0; directories[i]; i++)
     if (directory_has_keymap(directories[i], plain, compressed, 0))
       return TRUE;
@@ -89,13 +95,17 @@ rcl_keymap_is_converted(const gchar *name, const gchar *const *directories)
   if (!rcl_keymap_name_is_valid(name))
     return FALSE;
   if (!directories)
-    directories = default_dirs;
+    directories = rcl_keymap_default_directories();
   g_autofree gchar *plain = g_strconcat(name, ".map", NULL);
   g_autofree gchar *compressed = g_strconcat(name, ".map.gz", NULL);
   for (guint i = 0; directories[i]; i++)
   {
-    g_autofree gchar *p = g_build_filename(directories[i], "xkb", plain, NULL);
-    g_autofree gchar *z = g_build_filename(directories[i], "xkb", compressed, NULL);
+    g_autofree gchar *xkb = g_build_filename(directories[i], "xkb", NULL);
+    if (g_file_test(xkb, G_FILE_TEST_IS_SYMLINK) ||
+        !g_file_test(xkb, G_FILE_TEST_IS_DIR))
+      continue;
+    g_autofree gchar *p = g_build_filename(xkb, plain, NULL);
+    g_autofree gchar *z = g_build_filename(xkb, compressed, NULL);
     if ((g_file_test(p, G_FILE_TEST_IS_REGULAR) && g_access(p, R_OK) == 0) ||
         (g_file_test(z, G_FILE_TEST_IS_REGULAR) && g_access(z, R_OK) == 0))
       return TRUE;

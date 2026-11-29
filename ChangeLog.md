@@ -10,9 +10,37 @@ All notable changes to `localed` are documented in this file.
 - Retain the locale1 D-Bus interface, authorization, native configuration, transaction handling and 0.3.2 maintenance fixes.
 - Keep duplicate-write regression coverage through authorized locale1 calls instead of the internal AccountsService setter.
 
+### Changed — Native localectl installation
+- Install the native GLib/GIO localectl through Meson in bindir, replacing the legacy Bash script. Remove development-client wording and update help, translation entries and documentation.
+- Verify the staged executable is an ordinary mode-0755 ELF binary with the correct version and command coverage in SlackBuild and CI.
+
+### Added
+- Document the native localectl commands, local-only option compatibility, secure pager, authorization behavior, Slackware extensions, staged build and sanitizer test instructions. Update localectl(1) and localed(8) to describe the client/daemon boundary.
+- Pass the absolute staged localectl executable path to Python CLI tests and explicitly depend on the build target, avoiding relative-path failures under Meson.
+- Add real pseudo-terminal pager integration tests, including early quit, redirected output, --no-pager, dumb terminal, missing less fallback and ignored pager overrides.
+- Replace native CLI expected-failure smoke tests with exact exit-status and diagnostic assertions so crashes cannot satisfy negative tests; run the development branch in ASan/UBSan CI with less and Python installed.
+- Add secure terminal paging to native localectl list commands using a fixed less executable, restricted environment, LESSSECURE, explicit --no-pager bypass and direct output when less is absent. Keep status and nonterminal output unpaged.
+- Centralize list output and add pager policy, environment and direct-output regression tests; include the new client strings in the translation template.
+- Accept upstream -l/--full (native output is already untruncated), and explicitly reject unsupported -H/--host and -M/--machine requests before accessing the local bus.
+- Extend private-bus tests to execute the native CLI and verify option placement, conversion and authorization flags, locale extension routing, full status, and fail-closed remote-target handling.
+- Implement native set-x11-keymap and all four XKB list commands, preserving omitted fields through a single locale1 snapshot and explicit empty arguments as clears. Reuse shared XKB syntax validation and leave authoritative compilation to the daemon.
+- Parse installed XKB base.lst directly, retain layout-specific variant and literal filters, and test enumeration and partial argument resolution with fixtures.
+- Add native localectl list-keymaps and set-keymap with a shared console keymap name validator and directory locations, optional toggle, explicit resets and global or command-position --no-convert.
+- Enumerate installed console maps and readable aliases without external utilities, deduplicate and sort names, avoid symlink-directory recursion, and add isolated parser and filesystem regression tests.
+- Expose native localectl list-locales, set-locale and unset-locale; retain the standard SetLocale path and UpdateLocale for explicit removals or LANGUAGE preferences, with client-side argument checks and daemon-side authoritative validation.
+- Add --no-ask-password and accept --no-pager while native list output is unpaged; enumerate installed glibc locales through the absolute locale utility without a shell.
+- Cover locale assignment parsing, extension routing, invalid arguments and locale enumeration with regression tests.
+- Add reusable typed locale1 client calls for SetLocale, UpdateLocale, SetVConsoleKeyboard and SetX11Keyboard with explicit conversion and interactive authorization flags; keep write commands unexposed in the staged C executable.
+- Exercise native property retrieval, all setter signatures, interactive message flags and remote access denial against an isolated mock D-Bus service without touching system configuration.
+- Stage a non-installed native GLib/GIO localectl client with configured version reporting, argument parsing and read-only locale1 status via a single typed GetAll request; retain the installed Bash client pending command parity.
+- Register native client help, version and unsupported-command smoke tests.
+- Discover and start the optional standalone localed-input-sources-helper executable (provided by localed-desktop) after acquiring locale1, with core-only fallback when absent or unavailable.
+- Preserve observation-only startup, use the configured trusted libexec path, and stop the owned companion on name loss and shutdown without an automatic respawn loop.
+- Add isolated companion lifecycle tests and a --no-desktop-companion override.
+
 ### Fixed
-- Replace the hardcoded keyboard conversion table with the systemd v262 kbd-model-map data and a separate bidirectional conversion module, with Slackware ch-fr/ch aliases.
-- Use upstream-style generated-map discovery and weighted legacy matching, filtering unavailable maps and compiling derived XKB configurations. Preserve best-effort transactional writes when no conversion exists.
+- Replace the hardcoded keyboard conversion table with systemd v262 kbd-model-map and a separate bidirectional conversion module, including Slackware ch-fr/ch aliases.
+- Prefer installed generated maps and weighted legacy matching, validating derived XKB tuples and preserving best-effort transactional writes when no conversion exists.
 - Install the mapping table in the package data directory and add isolated conversion tests.
 - Compile requested XKB configurations against installed rules with libxkbcommon before and after authorization, retaining existing syntax checks and transactional writes.
 - Skip uncompilable X11 mappings derived from console keymaps; add dedicated compilation and D-Bus regression tests.
@@ -46,6 +74,7 @@ All notable changes to `localed` are documented in this file.
 - Keep desktop-specific identification and keyboard helper lifecycle management in the respective backends. Each backend retains its own session monitor instance pending backend manager development.
 
 ### Validation
+- Live GNOME/GDM validation on Slackware with patched SysVinit session startup (2026-11-28): AccountsService personal language `es_ES.UTF-8` and GSettings personal region `de_DE.UTF-8` were applied after logout/login; GNOME Shell inherited Spanish `LANG` and German regional `LC_*` values. `localectl status`, `lang.sh` and `lang.csh` continued reporting `en_US.UTF-8` system defaults. AccountsService observation also logged the actual language value. Reboot, separate-user and extracted Plasma 6 runtime validation remain pending.
 - Desktop-independent core passed the AddressSanitizer and UndefinedBehaviorSanitizer CI workflow for PR #16, including regression and private-bus reconnect testing.
 - Earlier desktop-integration validation (before extraction): All five existing Meson test suites passed with the Plasma 6 backend enabled after each Phase 2 refactoring stage (zero failures). Live desktop testing of the extracted companion remains separate from core release validation.
 - Verified AccountsService-only locale synchronization on Plasma 6.7.6 with an elogind TTY login session, switching between es_ES.UTF-8 and en_US.UTF-8 after removing the desktop-specific monitor.

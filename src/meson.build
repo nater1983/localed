@@ -1,5 +1,6 @@
 localed_sources = files(
   'main.c',
+  'rcl-desktop-companion.c',
   'rcl-file-transaction.c',
   'rcl-xkb-config.c',
   'rcl-xkb-validation.c',
@@ -18,3 +19,5 @@ executable(
   install_dir           : get_option('libexecdir'),
   gnu_symbol_visibility : 'hidden',
 )
+
+subdir('localectl')
