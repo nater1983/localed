@@ -24,6 +24,10 @@ All notable changes to `localed` are documented in this file.
   identifiers and cancel outstanding checks when retiring a registration.
 - Reject stale or disconnected authorization requests before privileged writes;
   add an isolated mock PolicyKit denial and cancellation regression.
+- Isolate SlackBuild staging in a fresh private directory. Never delete the
+  shared TMP directory; reject root aliases and staging inside the source tree.
+- Quote packaging paths, exclude local build artifacts, run the security
+  checks before packaging and reject an unsafe staged PolicyKit rule.
 
 ### Fixed
 - Reconnect locale1 using a fresh private system-bus connection after a bus
