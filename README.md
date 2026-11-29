@@ -62,8 +62,13 @@ idle exit. A managed companion keeps the daemon resident for that
 ownership session, even if the companion exits early; there is no
 automatic respawn loop.
 
-Use `--idle-timeout=SECONDS` to override the timeout, or
-`--idle-timeout=0` for a persistent SysVinit/OpenRC service or debugging.
+Set `IDLE_TIMEOUT=SECONDS` in `/etc/default/localed` (30 by default;
+0 disables idle exit for persistent SysVinit/OpenRC operation). The file
+is read at startup as literal assignments, not executed as a shell script.
+Invalid or duplicate timeout values are logged and use the default.
+The Slackware package installs a `.new` configuration without replacing
+administrator edits; other installations include a sample under
+`${datadir}/localed/localed.default`.
 The timer checks at roughly one-second intervals. No systemd dependency
 is introduced. Private-bus tests exercise reactivation and read-only
 requests; they do not modify system configuration.

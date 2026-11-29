@@ -211,7 +211,25 @@ console_runtime_test = executable(
 )
 test('console keymap runtime application', console_runtime_test)
 
+# Compile a separate daemon whose defaults path is inside the test build.
+# The production executable always reads /etc/default/localed.
+idle_defaults_path = join_paths(meson.current_build_dir(), 'idle-test-defaults')
+idle_daemon = executable(
+  'localed-idle-test',
+  localed_sources,
+  dependencies : [glib_dep, gio_dep, gio_unix, xkbcommon_dep],
+  include_directories : [config_h_inc, include_directories('../src')],
+  c_args : ['-DRCL_DEFAULTS_FILE="@0@"'.format(idle_defaults_path)],
+)
 test('daemon idle termination', native_localectl_python,
-     args : [files('test-daemon-idle.py'), localed_daemon.full_path()],
-     depends : localed_daemon,
+     args : [files('test-daemon-idle.py'), idle_daemon.full_path(), idle_defaults_path],
+     depends : idle_daemon,
      timeout : 45)
+
+defaults_test = executable(
+  'test-defaults',
+  ['test-defaults.c', '../src/rcl-defaults.c'],
+  dependencies : glib_dep,
+  include_directories : include_directories('../src'),
+)
+test('daemon defaults parsing', defaults_test)

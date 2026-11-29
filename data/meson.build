@@ -83,3 +83,6 @@ summary({
 }, section : 'Data files')
 
 install_data('kbd-model-map', install_dir : join_paths(prefix, datadir, 'localed'))
+
+# Install an example, never overwrite an administrator's defaults.
+install_data('localed.default', install_dir : join_paths(prefix, datadir, 'localed'))

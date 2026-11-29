@@ -6,7 +6,7 @@ All notable changes to `localed` are documented in this file.
 
 ### Added
 - Add upstream-style 30-second idle termination with monotonic D-Bus activity tracking and pending PolicyKit request accounting. Inhibit exit during reconnection, pending resync and managed desktop companion ownership.
-- Add --idle-timeout=SECONDS (zero disables) for persistent service use and isolated tests; cover private-bus idle exit, reactivation and authorization cancellation.
+- Configure idle termination through IDLE_TIMEOUT in /etc/default/localed (zero disables); parse literal values without shell execution. Preserve existing Slackware configuration during upgrades and cover defaults parsing, private-bus reactivation and authorization cancellation.
 - Apply successfully committed console keyboard changes through a dedicated runtime module using the fixed Slackware loadkeys executable and the active Linux VT, including optional toggle and Unicode mode.
 - Keep live reload best-effort after persistence, skip unchanged/empty/headless cases, bound the child wait and reap it on timeout; never load after failed file transactions.
 - Add a build switch for isolated daemon runs and fake-executable regression tests plus D-Bus commit/failure/no-op coverage. Preserve the existing boot-script and toggle sidecar format.

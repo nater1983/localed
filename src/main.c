@@ -34,6 +34,7 @@
 #include <locale.h>
 
 #include "rcl-locale.h"
+#include "rcl-defaults.h"
 #include "rcl-desktop-companion.h"
 
 #define LOCALE_SERVICE_NAME  "org.freedesktop.locale1"
@@ -44,7 +45,6 @@
  * that the service is not visibly absent.
  */
 #define RECONNECT_DELAY_MS     2500
-#define DEFAULT_IDLE_TIMEOUT_SEC 30
 
 /* ───────────────────────────────────────────── */
 
@@ -561,7 +561,6 @@ gint main(gint argc, gchar **argv)
   gboolean verbose = FALSE;
   gboolean replace = FALSE;
   gboolean no_desktop_companion = FALSE;
-  gint idle_timeout = DEFAULT_IDLE_TIMEOUT_SEC;
 
   RclState *state;
 
@@ -581,8 +580,6 @@ gint main(gint argc, gchar **argv)
     { "debug",   'd', 0, G_OPTION_ARG_NONE, &debug,   N_("Debug output (implies verbose)"), NULL },
     { "no-desktop-companion", 0, 0, G_OPTION_ARG_NONE, &no_desktop_companion,
       N_("Do not start the optional desktop companion"), NULL },
-    { "idle-timeout", 0, 0, G_OPTION_ARG_INT, &idle_timeout,
-      N_("Idle exit timeout in seconds (0 disables idle exit)"), N_("SECONDS") },
     { NULL }
   };
 
@@ -604,12 +601,6 @@ gint main(gint argc, gchar **argv)
 
   g_option_context_free(context);
 
-  if (idle_timeout < 0)
-  {
-    g_printerr("%s\n", _("Idle timeout must not be negative"));
-    return 1;
-  }
-
   if (debug)
     verbose = TRUE;
 
@@ -618,7 +609,7 @@ gint main(gint argc, gchar **argv)
   state->verbose = verbose;
   state->replace = replace;
   state->no_desktop_companion = no_desktop_companion;
-  state->idle_timeout = (guint)idle_timeout;
+
 
   rcl_daemon_set_debug(state->daemon, debug);
 
@@ -643,6 +634,14 @@ gint main(gint argc, gchar **argv)
                     G_LOG_FLAG_RECURSION,
                     rcl_main_log_handler_cb,
                     NULL);
+
+  state->idle_timeout = rcl_defaults_idle_timeout(RCL_DEFAULTS_FILE, &error);
+  if (error)
+  {
+    g_warning("Cannot read localed defaults; using %u-second idle timeout: %s",
+              state->idle_timeout, error->message);
+    g_clear_error(&error);
+  }
 
   /* signals */
   g_unix_signal_add(SIGINT,  rcl_main_sigint_cb,  state);

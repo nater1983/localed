@@ -1,0 +1,5 @@
+# /etc/default/localed
+# Idle termination in seconds; 0 keeps localed resident.
+# A managed desktop companion also inhibits idle termination.
+# Changes take effect on the next daemon startup.
+IDLE_TIMEOUT=30

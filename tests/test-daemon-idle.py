@@ -16,6 +16,8 @@ NAME = "org.freedesktop.locale1"
 OBJ = "/org/freedesktop/locale1"
 BUS = "org.freedesktop.DBus"
 BIN = str(Path(sys.argv[1]).resolve())
+DEFAULTS = Path(sys.argv[2]).resolve()
+assert DEFAULTS != Path('/etc/default/localed')
 
 
 def until(check, seconds=10):
@@ -33,9 +35,10 @@ with tempfile.TemporaryDirectory(prefix="localed-idle-") as tmp:
     services.mkdir()
     address = "unix:path=" + str(root / "bus")
     env = dict(os.environ, DBUS_SYSTEM_BUS_ADDRESS=address)
+    DEFAULTS.write_text("IDLE_TIMEOUT=2\n")
     (services / (NAME + ".service")).write_text(
         "[D-BUS Service]\nName=" + NAME + "\nExec=" +
-        shlex.quote(BIN) + " --idle-timeout=2 --no-desktop-companion\n"
+        shlex.quote(BIN) + " --no-desktop-companion\n"
     )
     conf = root / "bus.conf"
     conf.write_text(
@@ -65,10 +68,6 @@ with tempfile.TemporaryDirectory(prefix="localed-idle-") as tmp:
     def status():
         return call(NAME, OBJ, BUS + ".Properties.Get", NAME, "Locale")
 
-    invalid = subprocess.run([BIN, "--idle-timeout=-1"], env=env,
-                             capture_output=True, text=True, timeout=5)
-    assert invalid.returncode == 1, invalid
-
     bus = subprocess.Popen(["dbus-daemon", "--nofork", "--nopidfile",
                             "--config-file=" + str(conf)], env=env)
     persistent = None
@@ -88,8 +87,9 @@ with tempfile.TemporaryDirectory(prefix="localed-idle-") as tmp:
         assert owner() != first, "D-Bus failed to reactivate a new instance"
         until(lambda: not owned(), seconds=8)
 
+        DEFAULTS.write_text("IDLE_TIMEOUT=0\n")
         persistent = subprocess.Popen(
-            [BIN, "--idle-timeout=0", "--no-desktop-companion"], env=env)
+            [BIN, "--no-desktop-companion"], env=env)
         until(owned)
         second = owner()
         time.sleep(4)
@@ -110,6 +110,7 @@ with tempfile.TemporaryDirectory(prefix="localed-idle-") as tmp:
                     until(lambda: not owned(), seconds=5)
         except (subprocess.SubprocessError, ProcessLookupError, AssertionError):
             pass
+        DEFAULTS.unlink(missing_ok=True)
         bus.terminate()
         try:
             bus.wait(timeout=5)

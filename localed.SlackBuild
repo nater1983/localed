@@ -139,6 +139,9 @@ cat "$CWD/$PRGNAM.SlackBuild" > "$PKG/usr/doc/$PRGNAM-$VERSION/$PRGNAM.SlackBuil
 
 mkdir -p "$PKG/install"
 cat "$CWD/slack/slack-desc" > "$PKG/install/slack-desc"
+mkdir -p "$PKG/etc/default"
+install -m 0644 "$PKG/usr/share/localed/localed.default" "$PKG/etc/default/localed.new"
+cat "$CWD/slack/doinst.sh" > "$PKG/install/doinst.sh"
 
 cd "$PKG"
 /sbin/makepkg -l y -c n "$OUTPUT/$PRGNAM-$VERSION-$ARCH-$BUILD$TAG.$PKGTYPE"
