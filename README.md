@@ -63,7 +63,9 @@ ownership session, even if the companion exits early; there is no
 automatic respawn loop.
 
 The timeout is fixed internally, with no command-line option or defaults
-file. The timer checks at roughly one-second intervals. No systemd dependency
+file. Final shutdown cancels pending PolicyKit checks and drains their
+local completion callbacks without waiting for remote authorization replies.
+The timer checks at roughly one-second intervals. No systemd dependency
 is introduced. Private-bus tests exercise reactivation and read-only
 requests; they do not modify system configuration.
 

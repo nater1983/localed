@@ -197,6 +197,7 @@ test_repeated_start_stop_cleanup(Fixture *fixture, gconstpointer user_data)
 typedef struct
 {
   gboolean hold_check;
+  gboolean late_success;
   gboolean authorized;
   gboolean check_seen;
   gboolean cancel_seen;
@@ -271,10 +272,16 @@ polkit_method_call(GDBusConnection *connection,
     fixture->cancel_cancellation_id = g_strdup(id);
     g_variant_unref(id_value);
     if (fixture->pending_check) {
-      g_dbus_method_invocation_return_dbus_error(
-        fixture->pending_check,
-        "org.freedesktop.PolicyKit1.Error.Cancelled",
-        "Test authorization was cancelled");
+      if (fixture->late_success)
+        g_dbus_method_invocation_return_value(
+          fixture->pending_check,
+          g_variant_new("((bb@a{ss}))", TRUE, FALSE,
+                        g_variant_new_array(G_VARIANT_TYPE("{ss}"), NULL, 0)));
+      else
+        g_dbus_method_invocation_return_dbus_error(
+          fixture->pending_check,
+          "org.freedesktop.PolicyKit1.Error.Cancelled",
+          "Test authorization was cancelled");
       g_clear_object(&fixture->pending_check);
     }
     g_dbus_method_invocation_return_value(invocation, NULL);
@@ -805,7 +812,8 @@ test_polkit_cancellation(Fixture *fixture, gconstpointer user_data)
   GDBusConnection *daemon_bus = connect_test_bus(fixture->address);
   GDBusConnection *polkit_bus = connect_test_bus(fixture->address);
   GDBusNodeInfo *node = g_dbus_node_info_new_for_xml(test_polkit_xml, &error);
-  PolkitFixture polkit_fixture = { .hold_check = TRUE };
+  PolkitFixture polkit_fixture = { .hold_check = TRUE,
+    .late_success = GPOINTER_TO_INT(user_data) };
   RclDaemon *daemon = rcl_daemon_new();
   guint registration_id;
   guint name_result;
@@ -850,6 +858,7 @@ test_polkit_cancellation(Fixture *fixture, gconstpointer user_data)
 
   /* Shutting down the daemon cancels the pending authorization. */
   rcl_daemon_shutdown(daemon);
+  rcl_daemon_drain_authorizations(daemon);
   iterate_until(&polkit_fixture, polkit_cancel_condition, 5000);
   g_assert_true(rcl_daemon_is_idle(daemon, 0));
   g_assert_false(rcl_daemon_is_idle(daemon, 30 * G_TIME_SPAN_SECOND));
@@ -857,6 +866,8 @@ test_polkit_cancellation(Fixture *fixture, gconstpointer user_data)
   g_assert_cmpstr(polkit_fixture.cancel_cancellation_id, ==,
                   polkit_fixture.check_cancellation_id);
   g_assert_nonnull(polkit_fixture.client_error);
+  g_assert_false(g_file_test(RCL_LANG_SH_FILE, G_FILE_TEST_EXISTS));
+  g_assert_false(g_file_test(RCL_LANG_CSH_FILE, G_FILE_TEST_EXISTS));
 
   polkit_fixture_free(&polkit_fixture);
   g_object_unref(daemon);
@@ -1256,6 +1267,8 @@ main(int argc, char **argv)
   g_test_add("/polkit/denial", Fixture, NULL,
              fixture_setup, test_polkit_denial, fixture_teardown);
   g_test_add("/polkit/cancellation", Fixture, NULL,
+             fixture_setup, test_polkit_cancellation, fixture_teardown);
+  g_test_add("/polkit/cancellation-late-success", Fixture, GINT_TO_POINTER(TRUE),
              fixture_setup, test_polkit_cancellation, fixture_teardown);
 
   return g_test_run();

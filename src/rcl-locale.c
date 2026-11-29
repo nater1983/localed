@@ -1032,49 +1032,34 @@ auth_cancel_data_free( gpointer user_data )
   g_free( data );
 }
 
+/* Cancellation is best-effort; do not retain another asynchronous reply
+ * callback solely to acknowledge it. GDBus sends a no-reply method call
+ * when the callback is NULL. Do not activate a stopped PolicyKit service. */
 static void
-on_cancel_authorization_done( GObject *source,
-                              GAsyncResult *result,
-                              gpointer user_data )
+send_cancel_authorization(GDBusConnection *connection, const gchar *id)
 {
-  GError *error = NULL;
-  GVariant *reply;
-
-  reply = g_dbus_connection_call_finish( G_DBUS_CONNECTION(source),
-                                         result, &error );
-  if( reply )
-    g_variant_unref( reply );
-  else if( error )
-  {
-    g_debug( "PolicyKit cancellation request could not be delivered: %s",
-             error->message );
-    g_clear_error( &error );
-  }
-}
-
-static void
-on_auth_cancelled( GCancellable *cancellable, gpointer user_data )
-{
-  AuthCancelData *data = user_data;
-
-  /*
-   * CancelCheckAuthorization is best-effort. The local GDBus call is also
-   * cancelled, and its completion path independently prevents a cancelled
-   * request from applying any privileged change.
-   */
+  if (g_dbus_connection_is_closed(connection))
+    return;
   g_dbus_connection_call(
-    data->connection,
+    connection,
     "org.freedesktop.PolicyKit1",
     "/org/freedesktop/PolicyKit1/Authority",
     "org.freedesktop.PolicyKit1.Authority",
     "CancelCheckAuthorization",
-    g_variant_new( "(s)", data->cancellation_id ),
-    NULL, /* CancelCheckAuthorization has no output arguments. */
-    G_DBUS_CALL_FLAGS_NONE,
+    g_variant_new("(s)", id),
+    NULL,
+    G_DBUS_CALL_FLAGS_NO_AUTO_START,
     -1,
     NULL,
-    on_cancel_authorization_done,
-    NULL );
+    NULL,
+    NULL);
+}
+
+static void
+on_auth_cancelled(GCancellable *cancellable, gpointer user_data)
+{
+  AuthCancelData *data = user_data;
+  send_cancel_authorization(data->connection, data->cancellation_id);
 }
 
 static void
@@ -1433,6 +1418,12 @@ on_check_done( GObject *source, GAsyncResult *res, gpointer user_data )
 
   if( !reply )
   {
+    /* A local GDBus timeout does not cancel the remote authorization.
+     * Release that check explicitly without cancelling other requests. */
+    if (!g_cancellable_is_cancelled(ctx->cancellable) &&
+        g_error_matches(error, G_IO_ERROR, G_IO_ERROR_TIMED_OUT))
+      send_cancel_authorization(ctx->auth_connection, ctx->cancellation_id);
+
     if( g_cancellable_is_cancelled( ctx->cancellable ) )
       g_dbus_method_invocation_return_dbus_error(
         ctx->invocation,
@@ -2354,6 +2345,18 @@ rcl_daemon_shutdown( RclDaemon *daemon )
     g_cancellable_cancel( priv->auth_cancellable );
   g_clear_object( &priv->auth_cancellable );
 
+}
+
+/* Called only after final shutdown, on the same main context that
+ * dispatched CheckAuthorization. Local GDBus cancellation completes
+ * the calls without waiting for a remote PolicyKit reply. */
+void
+rcl_daemon_drain_authorizations(RclDaemon *daemon)
+{
+  RclLocaleDaemonPrivate *priv = RCL_LOCALE_DAEMON(daemon)->priv;
+  g_return_if_fail(priv->connection == NULL && priv->auth_cancellable == NULL);
+  while (priv->pending_authorizations > 0)
+    g_main_context_iteration(g_main_context_get_thread_default(), TRUE);
 }
 
 void

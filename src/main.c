@@ -79,6 +79,8 @@ typedef struct RclState
   gboolean    exiting;
   guint       sync_id;
   guint       idle_id;
+  guint       sigint_id;
+  guint       sigterm_id;
 } RclState;
 
 /* ───────────────────────────────────────────── */
@@ -119,7 +121,14 @@ rcl_start_desktop_companion(RclState *state)
 static void
 rcl_state_free(RclState *state)
 {
+  state->exiting = TRUE;
+  rcl_daemon_shutdown(state->daemon);
   rcl_stop_desktop_companion(state);
+
+  if (state->sigint_id)
+    g_source_remove(state->sigint_id);
+  if (state->sigterm_id)
+    g_source_remove(state->sigterm_id);
 
   if (state->idle_id)
   {
@@ -152,9 +161,10 @@ rcl_state_free(RclState *state)
                                 state->bus_closed_id);
     state->bus_closed_id = 0;
   }
+  /* All callbacks that could start work have been disconnected. Drain
+   * cancelled authorization completions before releasing daemon state. */
+  rcl_daemon_drain_authorizations(state->daemon);
   g_clear_object(&state->bus_connection);
-
-  rcl_daemon_shutdown(state->daemon);
   g_clear_object(&state->daemon);
   g_clear_pointer(&state->loop, g_main_loop_unref);
   g_free(state);
@@ -374,6 +384,7 @@ static gboolean
 rcl_main_sigint_cb(gpointer user_data)
 {
   RclState *state = user_data;
+  state->sigint_id = 0;
   LOG(state, "SIGINT received");
   g_warning("main loop quit requested by SIGINT");
   state->exiting = TRUE;
@@ -385,6 +396,7 @@ static gboolean
 rcl_main_sigterm_cb(gpointer user_data)
 {
   RclState *state = user_data;
+  state->sigterm_id = 0;
   LOG(state, "SIGTERM received");
   g_warning("main loop quit requested by SIGTERM");
   state->exiting = TRUE;
@@ -558,6 +570,17 @@ failed:
 
 /* ───────────────────────────────────────────── */
 
+static void
+rcl_release_monitor(GFileMonitor **monitor, RclState *state)
+{
+  if (*monitor)
+  {
+    g_signal_handlers_disconnect_by_data(*monitor, state);
+    g_file_monitor_cancel(*monitor);
+    g_clear_object(monitor);
+  }
+}
+
 gint main(gint argc, gchar **argv)
 {
   GError         *error = NULL;
@@ -643,8 +666,8 @@ gint main(gint argc, gchar **argv)
                     NULL);
 
   /* signals */
-  g_unix_signal_add(SIGINT,  rcl_main_sigint_cb,  state);
-  g_unix_signal_add(SIGTERM, rcl_main_sigterm_cb, state);
+  state->sigint_id = g_unix_signal_add(SIGINT, rcl_main_sigint_cb, state);
+  state->sigterm_id = g_unix_signal_add(SIGTERM, rcl_main_sigterm_cb, state);
 
   /*
    * File monitoring.
@@ -734,11 +757,11 @@ gint main(gint argc, gchar **argv)
 
   /* ── Cleanup ───────────────────────────────────────────────────────────── */
 
-  g_clear_object(&locale_mon);
-  g_clear_object(&locale_csh_mon);
-  g_clear_object(&rc_keymap_mon);
-  g_clear_object(&toggle_mon);
-  g_clear_object(&x11_keyboard_mon);
+  rcl_release_monitor(&locale_mon, state);
+  rcl_release_monitor(&locale_csh_mon, state);
+  rcl_release_monitor(&rc_keymap_mon, state);
+  rcl_release_monitor(&toggle_mon, state);
+  rcl_release_monitor(&x11_keyboard_mon, state);
   g_clear_object(&locale_file);
   g_clear_object(&locale_csh_file);
   g_clear_object(&rc_keymap_file);

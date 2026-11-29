@@ -5,6 +5,7 @@ All notable changes to `localed` are documented in this file.
 ## [Unreleased]
 
 ### Security and stability
+- Drain locally cancelled PolicyKit checks on final shutdown after disconnecting signal and file-monitor callbacks. Send best-effort cancellation without waiting for a second asynchronous reply, including when a local authorization call times out. Test late successful replies after shutdown cannot write configuration.
 - Retire the authorization session immediately on D-Bus name loss or transport failure instead of waiting for the reconnect timer. Reject successful authorization replies from a closed or obsolete connection.
 - Bound managed configuration reads to 1 MiB, reject nonregular files, final-component symlinks and embedded NUL bytes, and reject nonregular destinations before replacement. Preserve the pathname replacement regression using a deterministic test hook instead of a FIFO.
 - Set a fixed working directory for runtime loadkeys invocation.
