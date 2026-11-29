@@ -564,10 +564,12 @@ gint main(gint argc, gchar **argv)
   RclState *state;
 
   GFile        *locale_file;
+  GFile        *locale_csh_file;
   GFile        *rc_keymap_file;
   GFile        *toggle_file;
   GFile        *x11_keyboard_file;
   GFileMonitor *locale_mon;
+  GFileMonitor *locale_csh_mon;
   GFileMonitor *rc_keymap_mon;
   GFileMonitor *toggle_mon;
   GFileMonitor *x11_keyboard_mon;
@@ -659,6 +661,19 @@ gint main(gint argc, gchar **argv)
     g_clear_error(&error);
   }
 
+  locale_csh_file = g_file_new_for_path(RCL_LANG_CSH_FILE);
+  locale_csh_mon = g_file_monitor_file(locale_csh_file,
+                                        G_FILE_MONITOR_WATCH_MOVES,
+                                        NULL, &error);
+  if (locale_csh_mon)
+    g_signal_connect_swapped(locale_csh_mon, "changed",
+                             G_CALLBACK(rcl_main_inotify_cb), state);
+  else
+  {
+    g_warning("could not watch %s: %s", RCL_LANG_CSH_FILE, error->message);
+    g_clear_error(&error);
+  }
+
   rc_keymap_file = g_file_new_for_path(RCL_RC_KEYMAP_FILE);
   rc_keymap_mon  = g_file_monitor_file(rc_keymap_file,
                                        G_FILE_MONITOR_WATCH_MOVES,
@@ -713,10 +728,12 @@ gint main(gint argc, gchar **argv)
   /* ── Cleanup ───────────────────────────────────────────────────────────── */
 
   g_clear_object(&locale_mon);
+  g_clear_object(&locale_csh_mon);
   g_clear_object(&rc_keymap_mon);
   g_clear_object(&toggle_mon);
   g_clear_object(&x11_keyboard_mon);
   g_clear_object(&locale_file);
+  g_clear_object(&locale_csh_file);
   g_clear_object(&rc_keymap_file);
   g_clear_object(&toggle_file);
   g_clear_object(&x11_keyboard_file);

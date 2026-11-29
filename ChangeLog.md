@@ -5,6 +5,7 @@ All notable changes to `localed` are documented in this file.
 ## [Unreleased]
 
 ### Added
+- Cover system locale inheritance for LANG, LANGUAGE and all twelve LC_* categories by sourcing isolated generated shell scripts and checking locale1 properties. Use one literal assignment parser for reads and writes; recover from lang.csh only when lang.sh is missing and monitor both files.
 - Add upstream-style 30-second idle termination with monotonic D-Bus activity tracking and pending PolicyKit request accounting. Inhibit exit during reconnection, pending resync and managed desktop companion ownership.
 - Test the fixed production timeout, D-Bus activity extension, private-bus reactivation and pending authorization protection without adding runtime options or a defaults file.
 - Apply successfully committed console keyboard changes through a dedicated runtime module using the fixed Slackware loadkeys executable and the active Linux VT, including optional toggle and Unicode mode.
