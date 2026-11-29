@@ -2,7 +2,7 @@
 
 All notable changes to `localed` are documented in this file.
 
-## [0.2.3] - Unreleased
+## [0.2.3] - 2026-11-28
 
 Security and maintenance release for the 0.2.x series. No new D-Bus methods,
 desktop backends or native C localectl are introduced.
@@ -64,8 +64,9 @@ desktop backends or native C localectl are introduced.
 - CLI, SlackBuild staging, policy and installation-manifest checks passed.
 - AddressSanitizer, LeakSanitizer, UndefinedBehaviorSanitizer and isolated
   system-bus restart recovery were reported passing by the maintainer.
-- Complete package build and installed live PolicyKit/AccountsService checks
-  remain to be recorded before tagging.
+- Canonical gettext template regeneration, complete Slackware package build,
+  and installed live PolicyKit and AccountsService verification were reported
+  successful by the maintainer.
 
 ### Upgrade notes
 - Upgrade localed and localectl together. The corrected vendor rule replaces
