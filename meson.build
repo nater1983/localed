@@ -58,6 +58,7 @@ glib_req   = '>= 2.56'
 glib_dep = dependency('glib-2.0',         version : glib_req)
 gio_dep  = dependency('gio-2.0',          version : glib_req)
 gio_unix = dependency('gio-unix-2.0',     version : glib_req)
+xkbcommon_dep = dependency('xkbcommon', version : '>= 0.8.0')
 # Used by data/meson.build to discover the PolicyKit action installation
 # directory. The daemon talks to PolicyKit over its managed GDBus connection
 # and does not link against polkit-gobject-1.

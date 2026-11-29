@@ -16,9 +16,21 @@ All notable changes to `localed` are documented in this file.
 - Add isolated companion lifecycle tests and a --no-desktop-companion override.
 
 ### Fixed
+- Compile requested XKB configurations against installed rules with libxkbcommon before and after authorization, retaining existing syntax checks and transactional writes.
+- Skip uncompilable X11 mappings derived from console keymaps; add dedicated compilation and D-Bus regression tests.
+- Require libxkbcommon at build time and installed xkeyboard-config rules; update CI and documentation.
+- Add a dedicated console keymap validation module that searches standard installed keymap directories for readable .map/.map.gz files, including file aliases.
+- Reject missing or unsafe keymap and toggle requests before Polkit and recheck after authorization. Do not persist an unavailable console mapping derived from X11 conversion.
+- Add isolated keymap discovery and D-Bus invalid-request regression tests without touching host maps or loading the console.
+- Validate requested locale names against installed glibc locale data using a separate rcl-locale-validation module and newlocale/freelocale without changing process locale.
+- Accept C/POSIX, preserve explicit removals and route explicit LANGUAGE preferences through UpdateLocale, validating their syntax without requiring translation codes to be installed locales.
+- Reject unavailable locale requests before writing either script; add portable validation and D-Bus regression tests, with an en_AU locale generated in the disposable CI runner archive for language fallback coverage. Avoid LOCPATH in sanitizer CI due to glibc bug 25770.
+- Match systemd v262 SetLocale merge, LANGUAGE fallback, duplicate/empty-value rejection and redundant-variable simplification while retaining transactional Slackware writes.
+- Use standard SetLocale for ordinary localectl updates; retain UpdateLocale as an explicit extension for removal and LANGUAGE priority lists.
+- Stop generating a C-shell-only LC_COLLATE default; keep both scripts consistent for standard SetLocale requests.
 - Automatically isolate D-Bus regression test configuration in unique temporary directories under the build tree; retain production paths and safety assertions even when tests are enabled.
 - Test the default Meson configuration in sanitizer CI and keep the external private-bus daemon separately isolated.
-- Forward-port 0.3.2 partial system locale updates through the authorized UpdateLocale D-Bus extension and localectl unset-locale, preserving standard SetLocale replacement semantics.
+- Forward-port 0.3.2 partial system locale updates through the authorized UpdateLocale D-Bus extension and localectl unset-locale; the earlier replacement behavior is superseded by the upstream merge correction above.
 - Retain unrelated assignments in both Slackware locale scripts, with transactional rollback and missing-companion recovery.
 - Carry forward partial-update and duplicate-write regression coverage through authorized locale1 calls.
 

@@ -58,6 +58,8 @@ this feature; older binaries with the same name are not compatible.
 |---|---|---|
 | GLib / GIO | `glib-2.0`, `gio-2.0`, `gio-unix-2.0` | 2.56 |
 | Polkit | `polkit-gobject-1` | 0.113 |
+| libxkbcommon | `xkbcommon` | 0.8.0 |
+| XKB rules | — | xkeyboard-config installed data |
 | D-Bus daemon | — | Runtime requirement |
 
 The daemon is activated by `dbus-daemon` through D-Bus system-service
@@ -65,14 +67,14 @@ activation (`[D-BUS Service]`). There is no systemd dependency.
 On Debian/Ubuntu:
 
 ```sh
-apt install libglib2.0-dev libpolkit-gobject-1-dev \
+apt install libglib2.0-dev libpolkit-gobject-1-dev libxkbcommon-dev xkb-data \
             meson ninja-build pkg-config
 ```
 
 On Fedora/RHEL:
 
 ```sh
-dnf install glib2-devel polkit-devel \
+dnf install glib2-devel polkit-devel libxkbcommon-devel xkeyboard-config \
             meson ninja-build pkg-config
 ```
 
@@ -139,7 +141,7 @@ For a system-wide installation, configure with `--prefix=/usr` and install
 with the required privileges.
 
 The daemon is installed under `libexecdir` (normally `/usr/libexec/localed`).
-The `localectl` client is installed under `bindir`. No desktop helper is installed.
+The `localectl` client is installed under `bindir`. The optional desktop helper is installed separately by localed-desktop.
 
 ## D-Bus interface quick reference
 
@@ -190,10 +192,10 @@ read from Slackware's `lang.sh` script, not `/etc/locale.conf`. The console
 keymap is managed through Slackware's `rc.keymap` script, not
 `/etc/vconsole.conf`.
 
-## Partial system locale updates
+## System locale updates
 
-The bundled `localectl` preserves existing locale settings that were not
-named in the command:
+The bundled `localectl` uses standard `SetLocale` for ordinary locale
+updates and merges unspecified variables from existing configuration:
 
 ```sh
 localectl set-locale LANG=en_US.UTF-8
@@ -202,23 +204,51 @@ localectl set-locale LC_COLLATE=
 localectl unset-locale LC_COLLATE
 ```
 
-The final two commands are equivalent. An empty value removes the named
-assignment from both `lang.sh` and `lang.csh`. Other existing assignments,
-including `LANGUAGE`, are preserved. The daemon reads the files after
-Polkit authorization and updates them transactionally. This supports
-simple literal locale assignments, not arbitrary shell programs.
-The standard `SetLocale` D-Bus method retains its replacement semantics;
-the bundled client uses the new `UpdateLocale` extension instead. Upgrade
-the daemon and client together; older daemons do not expose `UpdateLocale`.
+The final two commands are equivalent. Standard `SetLocale` follows the
+systemd v262 source: merge existing values, derive LANGUAGE when applicable,
+and remove redundant assignments equal to LANG. Empty values and duplicate
+keys are rejected by that standard method. A single bare locale is supported.
 
-## Keyboard conversion
+The client routes requests containing empty assignments or explicit LANGUAGE
+preferences through the explicitly nonstandard `UpdateLocale` extension, which
+preserves unspecified assignments and can remove named keys from both
+scripts. The entire request uses one method, not multiple calls.
+Both methods read snapshots after Polkit authorization and update both
+scripts transactionally without inventing C-shell-only LC_COLLATE defaults.
+Upgrade the daemon and bundled client together. Requested locale names are
+checked against installed glibc locales using `newlocale()` without changing
+the daemon's process locale. C and POSIX are always accepted. The
+`UpdateLocale` LANGUAGE extension validates colon-separated translation
+preferences syntactically rather than requiring each language to be an
+installed glibc locale. Explicit removals and existing unspecified settings
+are preserved. Missing locales are rejected; localed does not generate
+locales automatically.
+
+## Keyboard validation and conversion
+
+Nonempty console keymap and toggle names must identify installed readable
+`.map` or `.map.gz` files under `/usr/share/keymaps`, `/usr/share/kbd/keymaps`
+or `/usr/lib/kbd/keymaps`. The daemon searches subdirectories and supports
+file aliases but does not follow symlink directories. Invalid requests fail
+before Polkit and are checked again after authorization. Empty values retain
+reset semantics. This verifies file availability, not map contents; no
+keymap is loaded during validation.
+
+X11 requests are syntax-checked and compiled against installed XKB rules
+with libxkbcommon before Polkit authorization and again before writing.
+Compilation does not contact a display server or inherit XKB_DEFAULT_*
+names. Failed compilation rejects the request; unavailable derived X11
+mappings are skipped. Like upstream, this tests compilability, not whether
+every model or option is independently recognized by the rules. Unlike
+upstream's optional runtime loader, libxkbcommon is a required dependency.
+
 
 `SetVConsoleKeyboard` and `SetX11Keyboard` both accept a `convert`
 boolean. When `true`, a built-in mapping table translates the console
 keymap to an X11 layout (or vice versa). The table covers common
 single-layout keymaps (`us`, `de`, `fr`, `gb`, `es`, `ru`, `se`,
-etc.). No conversion is attempted when no match is found, rather than
-guessing.
+etc.). No conversion is attempted when no match is found or the derived
+console keymap is unavailable, rather than persisting an unusable keymap.
 
 ## Adding a translation
 

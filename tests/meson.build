@@ -19,9 +19,12 @@ dbus_lifecycle_test = executable(
     'test-dbus-lifecycle.c',
     '../src/rcl-file-transaction.c',
     '../src/rcl-xkb-config.c',
+    '../src/rcl-xkb-validation.c',
     '../src/rcl-locale.c',
+    '../src/rcl-locale-validation.c',
+    '../src/rcl-keymap-validation.c',
   ],
-  dependencies        : [glib_dep, gio_dep, gio_unix],
+  dependencies        : [glib_dep, gio_dep, gio_unix, xkbcommon_dep],
   include_directories : [config_h_inc, include_directories('../src')],
   c_args              : ['-DRCL_LOCALE_TESTING'],
 )
@@ -72,3 +75,27 @@ desktop_companion_test = executable(
 )
 
 test('optional desktop companion lifecycle', desktop_companion_test, timeout : 15)
+
+locale_validation_test = executable(
+  'test-locale-validation',
+  ['test-locale-validation.c', '../src/rcl-locale-validation.c'],
+  dependencies        : [glib_dep, gio_dep],
+  include_directories : include_directories('../src'),
+)
+test('locale syntax and availability validation', locale_validation_test)
+
+keymap_validation_test = executable(
+  'test-keymap-validation',
+  ['test-keymap-validation.c', '../src/rcl-keymap-validation.c'],
+  dependencies        : [glib_dep, gio_dep],
+  include_directories : include_directories('../src'),
+)
+test('console keymap validation', keymap_validation_test)
+
+xkb_validation_test = executable(
+  'test-xkb-validation',
+  ['test-xkb-validation.c', '../src/rcl-xkb-config.c', '../src/rcl-xkb-validation.c'],
+  dependencies        : [glib_dep, gio_dep, xkbcommon_dep],
+  include_directories : include_directories('../src'),
+)
+test('XKB keymap compilation validation', xkb_validation_test)

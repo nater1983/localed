@@ -130,24 +130,18 @@ May be empty.
 .SS Methods
 .TP
 .B SetLocale(as locale, b interactive)
-Replaces the complete set of system locale assignments in
-.IR /etc/profile.d/lang.sh .
-Each element of
-.I locale
-must be of the form
-.IR KEY = value ,
-where
-.I KEY
-is one of the fourteen known locale variable names and
-.I value
-uses only ASCII alphanumeric characters, underscore, period, hyphen,
-at sign, colon, and comma, with a maximum length of 256 bytes.
-An empty
-.I value
-removes that key from lang.sh. The legacy C-shell writer retains its
-LC_COLLATE=C default. Use UpdateLocale for partial updates and explicit
-removal from both scripts. Unknown keys cause the entire call to
-fail. Requires the
+Merges the supplied nonempty locale assignments with the existing system
+locale. The daemon derives LANGUAGE from an incoming LANG when applicable
+and removes redundant variables equal to LANG, matching systemd v262
+merge and simplification behavior.
+A single bare locale is interpreted as LANG. Unknown or duplicate keys
+and empty or syntactically invalid values cause the entire call to fail.
+Requested locale names must be installed (C and POSIX are always valid).
+Locale availability is checked without changing the daemon's process locale;
+locales are not generated automatically.
+Both Slackware scripts are updated transactionally. Use UpdateLocale for
+explicit removal or LANGUAGE priority lists.
+Requires the
 .B org.freedesktop.locale1.set-locale
 PolKit action.
 .TP
@@ -155,8 +149,10 @@ PolKit action.
 Localed extension to change only explicitly named locale assignments.
 Omitted variables remain unchanged. Empty values remove the named
 assignment from both shell scripts. Invalid, duplicate or empty requests
-are rejected. Requires the same PolKit action as SetLocale.
-The standard SetLocale replacement semantics remain unchanged.
+are rejected. Nonempty locale assignments must name installed locales,
+except LANGUAGE, whose colon-separated translation preferences are
+checked for valid syntax without requiring installed glibc locales.
+Requires the same PolKit action as SetLocale.
 .TP
 .B SetVConsoleKeyboard(s keymap, s keymap_toggle, b convert, b interactive)
 Writes
@@ -165,6 +161,9 @@ and
 .I keymap_toggle
 to
 .IR /etc/rc.d/rc.keymap .
+Nonempty keymap and toggle names must identify installed readable .map or
+.map.gz files in the standard keymap directories. Empty values reset the
+corresponding setting. Validation does not load the map.
 When
 .I convert
 is
@@ -175,7 +174,7 @@ is non-empty, a matching X11 layout is derived from the built-in
 conversion table and written to the Xorg keyboard config file. The
 conversion is best-effort; if no mapping exists for
 .IR keymap ,
-the X11 file is left unmodified. Requires the
+or if the derived XKB keymap cannot be compiled, the X11 file is left unmodified. Requires the
 .B org.freedesktop.locale1.set-keyboard
 PolKit action.
 .TP
@@ -186,7 +185,9 @@ keyboard stanza (XkbLayout, XkbModel, XkbVariant, XkbOptions) to the
 keyboard config file. The daemon parses the
 .B system-keyboard
 InputClass when reading the file and validates each XKB field before
-exposing it through D-Bus or accepting an update. When
+exposing it through D-Bus or accepting an update. New requests are also
+compiled using libxkbcommon before and after authorization. Uncompilable
+keymaps are rejected without modifying configuration. When
 .I convert
 is
 .B true

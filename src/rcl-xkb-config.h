@@ -19,8 +19,8 @@ typedef enum
 
 /*
  * Validate the syntax of one XKB field without maintaining a hardcoded list
- * of installed XKB definitions.  This checks field grammar and length only;
- * Xorg/XKB remains responsible for resolving names against installed rules.
+ * of installed XKB definitions. This checks field grammar and length only;
+ * rcl_xkb_validate() separately compiles new requests against installed rules.
  */
 gboolean rcl_xkb_value_is_valid ( RclXkbValueType type,
                                   const gchar *value );
