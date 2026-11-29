@@ -10,6 +10,11 @@ All notable changes to `localed` are documented in this file.
 - Retain the locale1 D-Bus interface, authorization, native configuration, transaction handling and 0.3.2 maintenance fixes.
 - Keep duplicate-write regression coverage through authorized locale1 calls instead of the internal AccountsService setter.
 
+### Added
+- Discover and start the optional standalone localed-input-sources-helper executable (provided by localed-desktop) after acquiring locale1, with core-only fallback when absent or unavailable.
+- Preserve observation-only startup, use the configured trusted libexec path, and stop the owned companion on name loss and shutdown without an automatic respawn loop.
+- Add isolated companion lifecycle tests and a --no-desktop-companion override.
+
 ### Fixed
 - Compile requested XKB configurations against installed rules with libxkbcommon before and after authorization, retaining existing syntax checks and transactional writes.
 - Skip uncompilable X11 mappings derived from console keymaps; add dedicated compilation and D-Bus regression tests.
@@ -43,6 +48,7 @@ All notable changes to `localed` are documented in this file.
 - Keep desktop-specific identification and keyboard helper lifecycle management in the respective backends. Each backend retains its own session monitor instance pending backend manager development.
 
 ### Validation
+- Live GNOME/GDM validation on Slackware with patched SysVinit session startup (2026-11-28): AccountsService personal language `es_ES.UTF-8` and GSettings personal region `de_DE.UTF-8` were applied after logout/login; GNOME Shell inherited Spanish `LANG` and German regional `LC_*` values. `localectl status`, `lang.sh` and `lang.csh` continued reporting `en_US.UTF-8` system defaults. AccountsService observation also logged the actual language value. Reboot, separate-user and extracted Plasma 6 runtime validation remain pending.
 - Desktop-independent core passed the AddressSanitizer and UndefinedBehaviorSanitizer CI workflow for PR #16, including regression and private-bus reconnect testing.
 - Earlier desktop-integration validation (before extraction): All five existing Meson test suites passed with the Plasma 6 backend enabled after each Phase 2 refactoring stage (zero failures). Live desktop testing of the extracted companion remains separate from core release validation.
 - Verified AccountsService-only locale synchronization on Plasma 6.7.6 with an elogind TTY login session, switching between es_ES.UTF-8 and en_US.UTF-8 after removing the desktop-specific monitor.
