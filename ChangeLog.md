@@ -39,6 +39,9 @@ All notable changes to `localed` are documented in this file.
 - Add isolated companion lifecycle tests and a --no-desktop-companion override.
 
 ### Fixed
+- Replace the hardcoded keyboard conversion table with systemd v262 kbd-model-map and a separate bidirectional conversion module, including Slackware ch-fr/ch aliases.
+- Prefer installed generated maps and weighted legacy matching, validating derived XKB tuples and preserving best-effort transactional writes when no conversion exists.
+- Install the mapping table in the package data directory and add isolated conversion tests.
 - Compile requested XKB configurations against installed rules with libxkbcommon before and after authorization, retaining existing syntax checks and transactional writes.
 - Skip uncompilable X11 mappings derived from console keymaps; add dedicated compilation and D-Bus regression tests.
 - Require libxkbcommon at build time and installed xkeyboard-config rules; update CI and documentation.

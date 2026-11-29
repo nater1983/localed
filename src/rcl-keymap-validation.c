@@ -87,3 +87,28 @@ rcl_keymap_validate(const gchar *name, const gchar *const *directories,
   }
   return TRUE;
 }
+
+/* Only generated maps under xkb/ qualify for upstream's direct conversion. */
+gboolean
+rcl_keymap_is_converted(const gchar *name, const gchar *const *directories)
+{
+  if (!rcl_keymap_name_is_valid(name))
+    return FALSE;
+  if (!directories)
+    directories = rcl_keymap_default_directories();
+  g_autofree gchar *plain = g_strconcat(name, ".map", NULL);
+  g_autofree gchar *compressed = g_strconcat(name, ".map.gz", NULL);
+  for (guint i = 0; directories[i]; i++)
+  {
+    g_autofree gchar *xkb = g_build_filename(directories[i], "xkb", NULL);
+    if (g_file_test(xkb, G_FILE_TEST_IS_SYMLINK) ||
+        !g_file_test(xkb, G_FILE_TEST_IS_DIR))
+      continue;
+    g_autofree gchar *p = g_build_filename(xkb, plain, NULL);
+    g_autofree gchar *z = g_build_filename(xkb, compressed, NULL);
+    if ((g_file_test(p, G_FILE_TEST_IS_REGULAR) && g_access(p, R_OK) == 0) ||
+        (g_file_test(z, G_FILE_TEST_IS_REGULAR) && g_access(z, R_OK) == 0))
+      return TRUE;
+  }
+  return FALSE;
+}

@@ -170,9 +170,10 @@ is
 .B true
 and
 .I keymap
-is non-empty, a matching X11 layout is derived from the built-in
-conversion table and written to the Xorg keyboard config file. The
-conversion is best-effort; if no mapping exists for
+is non-empty, a matching X11 layout is derived from the installed
+kbd-model-map conversion table and written to the Xorg keyboard config file. The
+conversion also uses the table's model, variant and options. It is
+best-effort; if no mapping exists for
 .IR keymap ,
 or if the derived XKB keymap cannot be compiled, the X11 file is left unmodified. Requires the
 .B org.freedesktop.locale1.set-keyboard
@@ -193,8 +194,8 @@ is
 .B true
 and
 .I layout
-is non-empty, a matching console keymap is derived from the built-in
-conversion table and written to
+is non-empty, a matching console keymap is derived from the installed
+kbd-model-map conversion table and written to
 .IR /etc/rc.d/rc.keymap .
 Requires the
 .B org.freedesktop.locale1.set-keyboard

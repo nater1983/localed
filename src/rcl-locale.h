@@ -85,7 +85,7 @@ void       rcl_daemon_set_debug  ( RclDaemon *daemon, gboolean debug );
       – changes only named assignments; empty values remove those keys
     SetVConsoleKeyboard(s keymap, s keymap_toggle, b convert, b interactive)
       – writes RCL_RC_KEYMAP_FILE; if convert is TRUE also derives and writes
-        a matching X11 layout via the built-in keymap → X11 layout table
+        a matching X11 layout via the installed kbd-model-map conversion table
     SetX11Keyboard     (s layout, s model, s variant, s options,
                          b convert, b interactive)
       – writes RCL_X11_KEYBOARD_FILE; if convert is TRUE also derives and

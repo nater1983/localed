@@ -33,6 +33,13 @@
 #include "rcl-locale.h"
 #include "rcl-locale-validation.h"
 #include "rcl-keymap-validation.h"
+#include "rcl-keymap-conversion.h"
+#ifdef RCL_LOCALE_TESTING
+#include "rcl-test-config.h"
+#define RCL_CONVERSION_MAP RCL_TEST_CONVERSION_MAP
+#else
+#define RCL_CONVERSION_MAP RCL_KBD_MODEL_MAP
+#endif
 #include "rcl-file-utils.h"
 #include "rcl-file-transaction.h"
 #include "rcl-xkb-config.h"
@@ -193,52 +200,6 @@ rcl_locale_variable_is_known( const gchar *name )
 }
 
 /* --------------------------------------------------------------------------
-   Small built-in console-keymap <-> X11 layout conversion table.
-
-   This is intentionally a short, conservative subset (not the full kbd(4)
-   keymap list) covering common single-layout console keymaps.  It is only
-   consulted when a Set* call passes convert=TRUE; entries with no match
-   simply leave the other side unset rather than guessing.
-   -------------------------------------------------------------------------- */
-typedef struct
-{
-  const gchar *vconsole_keymap;
-  const gchar *x11_layout;
-  const gchar *x11_variant;
-} RclKeymapMapEntry;
-
-static const RclKeymapMapEntry keymap_map[] =
-{
-  { "us",         "us", ""        },
-  { "uk",         "gb", ""        },
-  { "de",         "de", ""        },
-  { "de-latin1",  "de", ""        },
-  { "fr",         "fr", ""        },
-  { "fr-latin1",  "fr", ""        },
-  { "es",         "es", ""        },
-  { "it",         "it", ""        },
-  { "pt-latin1",  "pt", ""        },
-  { "ru",         "ru", ""        },
-  { "ru4",        "ru", ""        },
-  { "se-latin1",  "se", ""        },
-  { "no-latin1",  "no", ""        },
-  { "dk-latin1",  "dk", ""        },
-  { "nl",         "nl", ""        },
-  { "trq",        "tr", ""        },
-  { "pl",         "pl", ""        },
-  { "cz-lat2",    "cz", ""        },
-  { "fi",         "fi", ""        },
-  { "gr",         "gr", ""        },
-  { "il",         "il", ""        },
-  { "jp106",      "jp", ""        },
-  { "ua",         "ua", ""        },
-  { "be-latin1",  "be", ""        },
-  { "ch",         "ch", "de_nodeadkeys" },
-  { "ch-fr",      "ch", "fr"      },
-  { NULL,         NULL, NULL      }
-};
-
-/* --------------------------------------------------------------------------
    Language fallback table for LANGUAGE auto-derivation.
 
    This is a verbatim copy of the upstream systemd language-fallback-map
@@ -304,69 +265,6 @@ rcl_find_language_fallback( const gchar *lang )
       return language_fallback_map[i].language;
 
   return NULL;
-}
-
-static gboolean
-rcl_keymap_to_x11( const gchar *keymap, gchar **out_layout, gchar **out_variant )
-{
-  guint i;
-  for( i = 0; keymap_map[i].vconsole_keymap != NULL; i++ )
-  {
-    if( g_strcmp0( keymap, keymap_map[i].vconsole_keymap ) == 0 )
-    {
-      *out_layout  = g_strdup( keymap_map[i].x11_layout );
-      *out_variant = g_strdup( keymap_map[i].x11_variant );
-      return TRUE;
-    }
-  }
-  return FALSE;
-}
-
-static gboolean
-rcl_x11_to_keymap( const gchar *layout,
-                   const gchar *variant,
-                   gchar **out_keymap )
-{
-  guint i;
-  /*
-   * Match the first layout and its corresponding first variant.  XKB uses
-   * positional correspondence between comma-separated layout and variant
-   * lists; ignoring the variant can select a different console map (for
-   * example, "ch" + "fr" must map to "ch-fr", not "ch").
-   */
-  gchar *first_layout = NULL;
-  gchar *first_variant = NULL;
-  const gchar *comma;
-  gboolean found = FALSE;
-
-  if( !layout || layout[0] == '\0' )
-    return FALSE;
-
-  comma = strchr( layout, ',' );
-  first_layout = comma ? g_strndup( layout, (gsize)(comma - layout) )
-                       : g_strdup( layout );
-
-  if( !variant )
-    variant = "";
-
-  comma = strchr( variant, ',' );
-  first_variant = comma ? g_strndup( variant, (gsize)(comma - variant) )
-                        : g_strdup( variant );
-
-  for( i = 0; keymap_map[i].vconsole_keymap != NULL; i++ )
-  {
-    if( g_strcmp0( first_layout, keymap_map[i].x11_layout ) == 0 &&
-        g_strcmp0( first_variant, keymap_map[i].x11_variant ) == 0 )
-    {
-      *out_keymap = g_strdup( keymap_map[i].vconsole_keymap );
-      found = TRUE;
-      break;
-    }
-  }
-
-  g_free( first_layout );
-  g_free( first_variant );
-  return found;
 }
 
 /* --------------------------------------------------------------------------
@@ -1378,14 +1276,20 @@ do_set_vconsole_keyboard( RclLocaleDaemon *daemon,
   {
     g_autofree gchar *x11_layout = NULL;
     g_autofree gchar *x11_variant = NULL;
-    RclLocaleDaemonPrivate *priv = daemon->priv;
-    if( rcl_keymap_to_x11( keymap, &x11_layout, &x11_variant ) &&
-        rcl_xkb_validate(x11_layout, priv->x11_model, x11_variant,
-                         priv->x11_options, NULL) )
+    g_autofree gchar *x11_model = NULL;
+    g_autofree gchar *x11_options = NULL;
+#ifdef RCL_LOCALE_TESTING
+    g_autofree gchar *root = g_path_get_dirname(RCL_LANG_SH_FILE);
+    const gchar *dirs[] = { root, NULL };
+#else
+    const gchar *const *dirs = NULL;
+#endif
+    if( rcl_keymap_to_x11(RCL_CONVERSION_MAP, dirs, keymap, &x11_layout,
+                         &x11_model, &x11_variant, &x11_options) )
     {
       if( !rcl_write_vconsole_x11_files( keymap, keymap_toggle,
-                                         x11_layout, priv->x11_model,
-                                         x11_variant, priv->x11_options,
+                                         x11_layout, x11_model,
+                                         x11_variant, x11_options,
                                          &error ) )
       {
         rcl_daemon_sync_dbus_properties( daemon );
@@ -1436,9 +1340,15 @@ do_set_x11_keyboard( RclLocaleDaemon *daemon,
 
   if( convert && layout[0] != '\0' )
   {
-    g_autofree gchar *vc_keymap = NULL;
-    if( rcl_x11_to_keymap( layout, variant, &vc_keymap ) &&
-        rcl_console_keymap_validate(vc_keymap, NULL) )
+#ifdef RCL_LOCALE_TESTING
+    g_autofree gchar *root = g_path_get_dirname(RCL_LANG_SH_FILE);
+    const gchar *dirs[] = { root, NULL };
+#else
+    const gchar *const *dirs = NULL;
+#endif
+    g_autofree gchar *vc_keymap = rcl_x11_to_keymap(RCL_CONVERSION_MAP, dirs,
+                                                   layout, model, variant, options);
+    if( vc_keymap && rcl_console_keymap_validate(vc_keymap, NULL) )
     {
       if( !rcl_write_x11_vconsole_files( layout, model, variant, options,
                                          vc_keymap, &error ) )
