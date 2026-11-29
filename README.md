@@ -88,7 +88,7 @@ sudo ninja -C build install     # for system-wide install
 busctl get-property org.freedesktop.locale1 \
        /org/freedesktop/locale1 org.freedesktop.locale1 Locale
 
-# Set the system locale (triggers polkit prompt)
+# Replace the entire system locale assignment set (may prompt for authentication)
 busctl call org.freedesktop.locale1 \
        /org/freedesktop/locale1 org.freedesktop.locale1 \
        SetLocale asb 1 LANG=en_US.UTF-8 true
@@ -109,12 +109,15 @@ busctl call org.freedesktop.locale1 \
 | File | Property |
 |---|---|
 | `/etc/profile.d/lang.sh` | `Locale` (array of KEY=value) |
+| `/etc/profile.d/lang.csh` | Companion locale assignments for C-shell logins |
 | `/etc/rc.d/rc.keymap` | `VConsoleKeymap` |
 | `/etc/rc.d/rc.keymap.toggle` | `VConsoleKeymapToggle` |
 | `/etc/X11/xorg.conf.d/00-keyboard.conf` | `X11Layout`, `X11Model`, `X11Variant`, `X11Options` |
 
-All four files are watched with inotify; `localed` re-reads them and emits
-`PropertiesChanged` automatically whenever they are modified by any tool.
+The four property-source files (lang.sh and the three keyboard files) are
+monitored for changes; `localed` re-reads them and emits `PropertiesChanged`
+when values change. Both locale scripts are updated transactionally by
+SetLocale. The C-shell companion is written in the configured lang.sh directory.
 
 ## Keyboard conversion
 
@@ -143,8 +146,26 @@ configured privileged group (wheel by default), with temporary retention for
 active local sessions. AccountsService language notifications are observed only
 and do not modify system defaults.
 
-After Meson configuration, run the security regression checks with:
+`SetLocale` replaces the complete supported locale assignment set; unspecified
+variables are removed. The Bash localectl client uses the same method.
+
+## Regression tests
 
 ```sh
+meson compile -C build
+meson test -C build --print-errorlogs
 python3 tests/test-security-auth.py . build
+python3 tests/test-localectl.py
+python3 tests/test-slackbuild-security.py
 ```
+
+The mock D-Bus and filesystem tests do not write host configuration. For
+full daemon restart testing, configure a separate build with all locale and
+keyboard paths under a private temporary directory. See
+[release verification](tests/RELEASE-VERIFICATION.md).
+
+## Slackware packaging
+
+Run `bash localed.SlackBuild` as root to build the package without installing
+it. The SlackBuild uses a private staging directory, tests the build before
+packaging, and checks the installed authorization rule.

@@ -17,6 +17,61 @@ msgstr ""
 "Content-Type: text/plain; charset=CHARSET\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+#: src/rcl-locale.c:160
+#, c-format
+msgid "file %s appeared while its snapshot was being opened"
+msgstr ""
+
+#: src/rcl-locale.c:176
+#, c-format
+msgid "open snapshot %s: %s"
+msgstr ""
+
+#: src/rcl-locale.c:184
+#, c-format
+msgid "stat snapshot %s: %s"
+msgstr ""
+
+#: src/rcl-locale.c:191
+#, c-format
+msgid "snapshot %s is not a regular file"
+msgstr ""
+
+#: src/rcl-locale.c:206
+#, c-format
+msgid "read snapshot %s: %s"
+msgstr ""
+
+#: src/rcl-locale.c:231
+#, c-format
+msgid "file %s was removed while its snapshot was being read"
+msgstr ""
+
+#: src/rcl-locale.c:235
+#, c-format
+msgid "stat snapshot path %s: %s"
+msgstr ""
+
+#: src/rcl-locale.c:245
+#, c-format
+msgid "file %s was replaced while its snapshot was being read"
+msgstr ""
+
+#: src/rcl-locale.c:260
+#, c-format
+msgid "re-stat snapshot %s: %s"
+msgstr ""
+
+#: src/rcl-locale.c:274
+#, c-format
+msgid "file %s changed while its snapshot was being read"
+msgstr ""
+
+#: src/rcl-locale.c:291
+#, c-format
+msgid "close snapshot %s: %s"
+msgstr ""
+
 #: data/org.freedesktop.locale1.policy:9
 msgid "Set the system locale"
 msgstr ""

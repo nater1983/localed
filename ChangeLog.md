@@ -4,6 +4,9 @@ All notable changes to `localed` are documented in this file.
 
 ## [0.2.3] - Unreleased
 
+Security and maintenance release for the 0.2.x series. No new D-Bus methods,
+desktop backends or native C localectl are introduced.
+
 ### Security
 - Backport administrator authentication for the configured privileged group:
   active local sessions may retain authentication; other sessions require
@@ -55,8 +58,23 @@ All notable changes to `localed` are documented in this file.
 - Add an isolated system-bus restart harness that verifies localed stays alive,
   reacquires `org.freedesktop.locale1`, and re-establishes its AccountsService
   name watch after the bus is restarted.
-- Pending PolicyKit cancellation still requires runtime regression testing
-  before the 0.2.3 maintenance release.
+- Slackware debugoptimized compilation and both Meson suites passed (2/2),
+  including five filesystem cases and mock PolicyKit authorization,
+  cancellation and rejection of a late successful reply.
+- CLI, SlackBuild staging, policy and installation-manifest checks passed.
+- AddressSanitizer, LeakSanitizer, UndefinedBehaviorSanitizer and isolated
+  system-bus restart recovery were reported passing by the maintainer.
+- Complete package build and installed live PolicyKit/AccountsService checks
+  remain to be recorded before tagging.
+
+### Upgrade notes
+- Upgrade localed and localectl together. The corrected vendor rule replaces
+  the old rule at the same installation path; review local administrator
+  rules for unconditional authorization overrides.
+- User language preferences no longer change system locale defaults. Use
+  an explicit authorized SetLocale request or localectl set-locale.
+- SetLocale still replaces the entire locale assignment set. Include every
+  assignment that should be retained.
 
 
 ## [0.2.2] - 2026-11-02

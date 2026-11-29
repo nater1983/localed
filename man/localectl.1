@@ -1,10 +1,10 @@
 .\" Manpage for localectl (localed bash client)
-.TH LOCALECTL 1 "June 2026" "localed" "User Commands"
+.TH LOCALECTL 1 "November 2026" "localed 0.2.3" "User Commands"
 .SH NAME
 localectl \- control the system locale and keyboard layout
 .SH SYNOPSIS
 .B localectl
-.RB [ \-\-no\-convert ]
+.RB [ \-\-no\-pager ]
 .IR COMMAND " [" ARGUMENT ...]
 .SH DESCRIPTION
 .B localectl
@@ -49,7 +49,7 @@ The optional
 .I FILTER
 argument is passed to
 .BR grep (1)
-as a case-insensitive pattern.
+as a case-insensitive literal string.
 Does not require root.
 .TP
 .BI list-locales " [FILTER]"
@@ -59,13 +59,14 @@ The optional
 .I FILTER
 argument is passed to
 .BR grep (1)
-as a case-insensitive pattern, so
+as a case-insensitive literal string, so
 .B "localectl list-locales en_US"
 narrows the output to en_US locales only.
 Does not require root.
 .TP
 .BI set-locale " KEY=value [KEY=value ...]"
-Set one or more locale variables.
+Replace the complete supported system locale assignment set.
+Unspecified locale variables are removed; include all assignments to retain.
 .I KEY
 must be one of
 .BR LANG ,
@@ -96,15 +97,17 @@ Sent to the daemon over D-Bus and persisted in the Slackware console-keymap conf
 Set the X11 keyboard layout.
 .I LAYOUT
 is required; all other arguments are optional.
-Any argument not supplied is read from the current
-.I X11_KEYBOARD_FILE
-and preserved unchanged, so you can update a single field without
+Any optional argument not supplied is read from the current D-Bus property
+and preserved unchanged; a failed property read aborts the command, so you can update a single field without
 having to repeat all the others.
 Pass an explicit empty string
 .RB ( \(dq\(dq )
 to clear a field.
 Sent to the daemon over D-Bus and persisted in the X11 keyboard configuration.
 .SH OPTIONS
+.TP
+.B \-\-no\-pager
+Do not use the output pager. Specify before the command.
 .TP
 .BR \-\-no\-convert
 When used with
@@ -195,7 +198,7 @@ List available X11 keyboard models from
 .IR /usr/share/X11/xkb/rules/base.lst .
 The optional
 .I FILTER
-is matched case-insensitively against the model code and description.
+is matched case-insensitively as a literal string against the model code.
 .TP
 .BI list-x11-keymap-layouts " [FILTER]"
 List available X11 keyboard layouts.
@@ -225,8 +228,11 @@ Membership in the configured privileged group does not grant unconditional
 access.
 .SH FILES
 .TP
-.I /etc/locale.conf
-System locale settings managed by localed.
+.I /etc/profile.d/lang.sh
+Bourne-compatible system locale profile.
+.TP
+.I /etc/profile.d/lang.csh
+C-shell companion locale profile.
 .TP
 .I /etc/rc.d/rc.keymap
 Slackware console keyboard script. Regenerated atomically on every
@@ -241,8 +247,6 @@ set; removed when the toggle is cleared.
 Xorg InputClass keyboard configuration managed by localed.
 .SH SEE ALSO
 .BR localed (8),
-.BR locale.conf (5),
-.BR vconsole.conf (5),
 .BR inotify (7)
 .SH AUTHOR
 Written by Nathaniel Russell.

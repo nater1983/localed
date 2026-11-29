@@ -1,10 +1,12 @@
 .\" Manpage for localed
-.TH LOCALED 8 "June 2026" "localed" "System Administration"
+.TH LOCALED 8 "November 2026" "localed 0.2.3" "System Administration"
 .SH NAME
 localed \- D-Bus locale and keyboard management daemon for non-systemd Linux systems
 .SH SYNOPSIS
 .B /usr/libexec/localed
 .RB [ \-\-debug ]
+.RB [ \-\-verbose ]
+.RB [ \-\-replace ]
 .SH DESCRIPTION
 .B localed
 is a standalone system daemon that implements the
@@ -39,7 +41,14 @@ bus name. It can also be started manually for debugging.
 .SH OPTIONS
 .TP
 .B \-\-debug
-Enable verbose debug logging to standard error in addition to syslog.
+Enable debug logging (implies verbose output).
+.TP
+.B \-\-verbose
+Enable verbose logging.
+.TP
+.B \-\-replace
+Replace an existing daemon at startup; subsequent D-Bus recovery uses normal
+name acquisition.
 .SH "D-BUS INTERFACE"
 .B localed
 registers the object
@@ -79,21 +88,17 @@ and
 .BR LC_IDENTIFICATION .
 Only keys with non-empty values are included in the array; absent keys
 are not emitted as empty strings. Values are read from
-.I /etc/locale.conf
+.I /etc/profile.d/lang.sh
 (see
 .BR FILES ).
 .TP
 .B VConsoleKeymap \fR(s)
-The primary virtual console keymap name, read from the
-.B KEYMAP
-key in
-.IR /etc/vconsole.conf .
+The primary virtual console keymap name, read from the loadkeys argument in
+.IR /etc/rc.d/rc.keymap .
 .TP
 .B VConsoleKeymapToggle \fR(s)
-The secondary (toggle) console keymap, read from the
-.B KEYMAP_TOGGLE
-key in
-.IR /etc/vconsole.conf .
+The secondary (toggle) console keymap, read from
+.IR /etc/rc.d/rc.keymap.toggle .
 May be empty.
 .TP
 .B X11Layout \fR(s)
@@ -122,8 +127,12 @@ May be empty.
 .SS Methods
 .TP
 .B SetLocale(as locale, b interactive)
-Validates and writes the given locale assignments to
-.IR /etc/locale.conf .
+Validates and replaces the supported locale assignment set in
+.I /etc/profile.d/lang.sh
+and
+.IR /etc/profile.d/lang.csh .
+Unspecified locale variables are removed; unrelated script content is not
+part of the requested assignment set.
 Each element of
 .I locale
 must be of the form
@@ -147,7 +156,9 @@ Writes
 and
 .I keymap_toggle
 to
-.IR /etc/vconsole.conf .
+.I /etc/rc.d/rc.keymap
+and
+.IR /etc/rc.d/rc.keymap.toggle .
 When
 .I convert
 is
@@ -174,7 +185,7 @@ and
 .I layout
 is non-empty, a matching console keymap is derived from the built-in
 conversion table and written to
-.IR /etc/vconsole.conf .
+.IR /etc/rc.d/rc.keymap .
 Requires the
 .B org.freedesktop.locale1.set-keyboard
 PolKit action.
@@ -226,17 +237,12 @@ language preference does not alter the system locale. System changes require
 an explicit authorized locale1 request.
 .SH FILES
 .TP
-.I /etc/locale.conf
-System locale settings, stored as
-.BR KEY=value
-assignments. Read for the
-.B Locale
-property; written atomically by
-.B SetLocale
-and by
-.BR localectl (1).
-Watched with
-.BR inotify (7).
+.I /etc/profile.d/lang.sh
+Bourne-compatible locale profile script, read for the Locale property.
+Watched for changes and written by authorized SetLocale requests.
+.TP
+.I /etc/profile.d/lang.csh
+C-shell companion script, updated transactionally with lang.sh.
 .TP
 .I /etc/rc.d/rc.keymap
 Slackware console keyboard script. Called by the boot process to load
@@ -281,8 +287,6 @@ PolKit rule requiring administrator authentication for the configured
 privileged group for both locale1 actions.
 .SH "SEE ALSO"
 .BR localectl (1),
-.BR locale.conf (5),
-.BR vconsole.conf (5),
 .BR polkit (8),
 .BR pkcheck (1),
 .BR inotify (7)
