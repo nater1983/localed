@@ -11,6 +11,8 @@ All notable changes to `localed` are documented in this file.
 - Keep duplicate-write regression coverage through authorized locale1 calls instead of the internal AccountsService setter.
 
 ### Added
+- Implement native set-x11-keymap and all four XKB list commands, preserving omitted fields through a single locale1 snapshot and explicit empty arguments as clears. Reuse shared XKB syntax validation and leave authoritative compilation to the daemon.
+- Parse installed XKB base.lst directly, retain layout-specific variant and literal filters, and test enumeration and partial argument resolution with fixtures.
 - Add native localectl list-keymaps and set-keymap with a shared console keymap name validator and directory locations, optional toggle, explicit resets and global or command-position --no-convert.
 - Enumerate installed console maps and readable aliases without external utilities, deduplicate and sort names, avoid symlink-directory recursion, and add isolated parser and filesystem regression tests.
 - Expose native localectl list-locales, set-locale and unset-locale; retain the standard SetLocale path and UpdateLocale for explicit removals or LANGUAGE preferences, with client-side argument checks and daemon-side authoritative validation.

@@ -142,3 +142,16 @@ test('native localectl missing keymap arguments', native_localectl,
      args : ['--no-convert', 'set-keymap'], should_fail : true)
 test('native localectl rejects unsafe keymap', native_localectl,
      args : ['set-keymap', '--no-convert', '../us'], should_fail : true)
+
+native_localectl_xkb_test = executable(
+  'test-localectl-xkb',
+  ['test-localectl-xkb.c', '../src/localectl/localectl-xkb.c',
+   '../src/rcl-xkb-config.c'],
+  dependencies        : [glib_dep, gio_dep],
+  include_directories : include_directories('../src/localectl'),
+)
+test('native localectl XKB parsing and enumeration', native_localectl_xkb_test)
+test('native localectl missing X11 arguments', native_localectl,
+     args : ['set-x11-keymap'], should_fail : true)
+test('native localectl rejects invalid X11 layout', native_localectl,
+     args : ['--no-convert', 'set-x11-keymap', 'us,,es'], should_fail : true)

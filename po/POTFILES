@@ -14,3 +14,4 @@ src/localectl/localectl.c
 src/localectl/localectl-dbus.c
 src/localectl/localectl-locale.c
 src/localectl/localectl-keymap.c
+src/localectl/localectl-xkb.c

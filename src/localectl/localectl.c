@@ -9,6 +9,7 @@
 #include "localectl-dbus.h"
 #include "localectl-locale.h"
 #include "localectl-keymap.h"
+#include "localectl-xkb.h"
 
 int
 main(int argc, char **argv)
@@ -50,7 +51,13 @@ main(int argc, char **argv)
           "  set-locale LOCALE | KEY=value [...]  Set system locale variables\n"
           "  unset-locale KEY [...]         Remove named locale variables\n"
           "  list-keymaps [FILTER]          List available console keymaps\n"
-          "  set-keymap KEYMAP [TOGGLE]     Set the console keymap"));
+          "  set-keymap KEYMAP [TOGGLE]     Set the console keymap\n"
+          "  set-x11-keymap LAYOUT [MODEL [VARIANT [OPTIONS]]]\n"
+          "                                 Set the X11 keyboard layout\n"
+          "  list-x11-keymap-models [FILTER]\n"
+          "  list-x11-keymap-layouts [FILTER]\n"
+          "  list-x11-keymap-variants [LAYOUT] [FILTER]\n"
+          "  list-x11-keymap-options [FILTER]"));
     g_option_context_add_main_entries(context, options, GETTEXT_PACKAGE);
 
     if (!g_option_context_parse(context, &argc, &argv, &error))
@@ -87,6 +94,49 @@ main(int argc, char **argv)
         if (connection == NULL ||
             !localectl_set_keymap(connection, keymap, toggle,
                                   convert, interactive, &error))
+            goto fail;
+        return EXIT_SUCCESS;
+    }
+
+    static const gchar * const xkb_commands[] = {
+        "list-x11-keymap-models", "list-x11-keymap-layouts",
+        "list-x11-keymap-variants", "list-x11-keymap-options"
+    };
+    for (guint i = 0; i < G_N_ELEMENTS(xkb_commands); i++) {
+        if (!g_str_equal(command, xkb_commands[i]))
+            continue;
+        gboolean variants = i == LOCALECTL_XKB_VARIANTS;
+        if (argc > (variants ? 4 : 3))
+            goto unexpected;
+        const gchar *layout = variants && argc >= 3 ? argv[2] : NULL;
+        const gchar *filter = variants ? (argc == 4 ? argv[3] : NULL)
+                                        : (argc == 3 ? argv[2] : NULL);
+        if (!localectl_list_xkb((LocalectlXkbSection) i, layout, filter, &error))
+            goto fail;
+        return EXIT_SUCCESS;
+    }
+
+    if (g_str_equal(command, "set-x11-keymap")) {
+        g_autoptr(GVariant) properties = NULL;
+        g_auto(GStrv) fields = NULL;
+        gint count = argc - 2;
+        const gchar * const *args = (const gchar * const *) (argv + 2);
+
+        if (!localectl_check_xkb_args(count, args, &error))
+            goto fail;
+        connection = localectl_connect(&error);
+        if (!connection)
+            goto fail;
+        if (count < 4) {
+            properties = localectl_read_properties(connection, &error);
+            if (!properties)
+                goto fail;
+        }
+        fields = localectl_resolve_xkb(count, args, properties, &error);
+        if (!fields ||
+            !localectl_set_x11_keymap(connection, fields[0], fields[1],
+                                      fields[2], fields[3], convert,
+                                      interactive, &error))
             goto fail;
         return EXIT_SUCCESS;
     }
