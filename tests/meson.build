@@ -115,3 +115,17 @@ native_localectl_dbus_test = executable(
 
 test('native localectl typed D-Bus requests', native_localectl_dbus_test,
      timeout : 30)
+
+native_localectl_locale_test = executable(
+  'test-localectl-locale',
+  ['test-localectl-locale.c', '../src/localectl/localectl-locale.c'],
+  dependencies        : [glib_dep, gio_dep],
+  include_directories : include_directories('../src/localectl'),
+)
+test('native localectl locale argument parsing', native_localectl_locale_test)
+test('native localectl list locales', native_localectl,
+     args : ['--no-pager', 'list-locales', 'C'])
+test('native localectl missing locale arguments', native_localectl,
+     args : ['set-locale'], should_fail : true)
+test('native localectl missing unset arguments', native_localectl,
+     args : ['unset-locale'], should_fail : true)

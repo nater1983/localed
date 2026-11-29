@@ -12,3 +12,4 @@ src/rcl-xkb-validation.c
 data/org.freedesktop.locale1.policy
 src/localectl/localectl.c
 src/localectl/localectl-dbus.c
+src/localectl/localectl-locale.c

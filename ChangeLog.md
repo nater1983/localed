@@ -11,6 +11,9 @@ All notable changes to `localed` are documented in this file.
 - Keep duplicate-write regression coverage through authorized locale1 calls instead of the internal AccountsService setter.
 
 ### Added
+- Expose native localectl list-locales, set-locale and unset-locale; retain the standard SetLocale path and UpdateLocale for explicit removals or LANGUAGE preferences, with client-side argument checks and daemon-side authoritative validation.
+- Add --no-ask-password and accept --no-pager while native list output is unpaged; enumerate installed glibc locales through the absolute locale utility without a shell.
+- Cover locale assignment parsing, extension routing, invalid arguments and locale enumeration with regression tests.
 - Add reusable typed locale1 client calls for SetLocale, UpdateLocale, SetVConsoleKeyboard and SetX11Keyboard with explicit conversion and interactive authorization flags; keep write commands unexposed in the staged C executable.
 - Exercise native property retrieval, all setter signatures, interactive message flags and remote access denial against an isolated mock D-Bus service without touching system configuration.
 - Stage a non-installed native GLib/GIO localectl client with configured version reporting, argument parsing and read-only locale1 status via a single typed GetAll request; retain the installed Bash client pending command parity.
