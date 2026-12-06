@@ -2,7 +2,17 @@
 
 All notable changes to `localed` are documented in this file.
 
-## [Unreleased]
+## [0.4.beta] - 2026-12-06
+
+The 0.4 beta release consolidates the desktop-integration extraction, native
+C localectl client, upstream-style locale and keyboard behavior, and the
+final authorization and shutdown hardening. It is ready for wider testing;
+the validation work for this beta is complete.
+
+### Validation
+- Completed Slackware package installation and live system validation, including reboot and separate-user checks.
+- Validated GNOME and KDE Plasma 6 integration through the separate localed-desktop companion, including the core daemon's optional-companion behavior.
+- CI passed all 27 tests under AddressSanitizer and UndefinedBehaviorSanitizer; private D-Bus restart/reactivation and staged localectl installation checks passed.
 
 ### Security and stability
 - Drain locally cancelled PolicyKit checks on final shutdown after disconnecting signal and file-monitor callbacks. Send best-effort cancellation without waiting for a second asynchronous reply, including when a local authorization call times out. Test late successful replies after shutdown cannot write configuration.
