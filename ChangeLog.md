@@ -20,6 +20,12 @@ All notable changes to `localed` are documented in this file.
 ### Tests
 - Cover a late successful PolicyKit reply racing with daemon shutdown and
   verify that it cannot write locale configuration.
+- Bound each PolicyKit authorization request to 60 seconds; timeout cancels
+  the local D-Bus call and sends CancelCheckAuthorization for that request.
+- Link each request's cancellable to the daemon authorization session so a
+  timeout cancels only its own request while shutdown cancels all requests.
+- Explicitly remove SIGINT/SIGTERM sources and cancel/disconnect file monitors
+  before freeing the daemon state referenced by their callbacks.
 
 ### Security
 - Backport bounded configuration reads from the 0.4.0 development branch:

@@ -1084,6 +1084,72 @@ test_polkit_cancellation(Fixture *fixture, gconstpointer user_data)
   g_object_unref(daemon_bus);
 }
 
+
+static void
+test_polkit_timeout(Fixture *fixture, gconstpointer user_data)
+{
+  GError *error = NULL;
+  GDBusConnection *daemon_bus = connect_test_bus(fixture->address);
+  GDBusConnection *polkit_bus = connect_test_bus(fixture->address);
+  GDBusNodeInfo *node = g_dbus_node_info_new_for_xml(test_polkit_xml, &error);
+  PolkitFixture polkit_fixture = { .hold_check = TRUE };
+  RclDaemon *daemon = rcl_daemon_new();
+  guint registration_id;
+  guint name_result;
+  const gchar *locale[] = { "LANG=en_US.UTF-8", NULL };
+  g_autofree gchar *remote_error = NULL;
+
+  g_assert_no_error(error);
+  g_assert_nonnull(node);
+  g_assert_true(rcl_daemon_startup(daemon, daemon_bus));
+
+  GVariant *name_reply = g_dbus_connection_call_sync(
+    polkit_bus, "org.freedesktop.DBus", "/org/freedesktop/DBus",
+    "org.freedesktop.DBus", "RequestName",
+    g_variant_new("(su)", TEST_POLKIT_NAME, 0u),
+    G_VARIANT_TYPE("(u)"), G_DBUS_CALL_FLAGS_NONE, 3000, NULL, &error);
+  g_assert_no_error(error);
+  g_variant_get(name_reply, "(u)", &name_result);
+  g_variant_unref(name_reply);
+  g_assert_true(name_result == 1u || name_result == 4u);
+
+  registration_id = g_dbus_connection_register_object(
+    polkit_bus, TEST_POLKIT_PATH,
+    g_dbus_node_info_lookup_interface(node,
+                                      "org.freedesktop.PolicyKit1.Authority"),
+    &test_polkit_vtable, &polkit_fixture, NULL, &error);
+  g_assert_no_error(error);
+  g_assert_cmpuint(registration_id, >, 0);
+
+  g_dbus_connection_call(
+    fixture->client, g_dbus_connection_get_unique_name(daemon_bus),
+    "/org/freedesktop/locale1", "org.freedesktop.locale1", "SetLocale",
+    g_variant_new("(@asb)", g_variant_new_strv(locale, -1), TRUE),
+    NULL, G_DBUS_CALL_FLAGS_NONE, 5000, NULL,
+    polkit_client_call_done, &polkit_fixture);
+
+  iterate_until(&polkit_fixture, polkit_check_condition, 5000);
+  iterate_until(&polkit_fixture, polkit_cancel_condition, 5000);
+
+  g_assert_nonnull(polkit_fixture.client_error);
+  remote_error = g_dbus_error_get_remote_error(polkit_fixture.client_error);
+  g_assert_cmpstr(remote_error, ==, "org.freedesktop.DBus.Error.Timeout");
+  g_assert_cmpstr(polkit_fixture.cancel_cancellation_id, ==,
+                  polkit_fixture.check_cancellation_id);
+  g_assert_false(g_file_test(RCL_LANG_SH_FILE, G_FILE_TEST_EXISTS));
+  g_assert_false(g_file_test(RCL_LANG_CSH_FILE, G_FILE_TEST_EXISTS));
+
+  polkit_fixture_free(&polkit_fixture);
+  rcl_daemon_shutdown(daemon);
+  g_object_unref(daemon);
+  g_dbus_connection_unregister_object(polkit_bus, registration_id);
+  g_dbus_node_info_unref(node);
+  g_dbus_connection_close_sync(polkit_bus, NULL, NULL);
+  g_dbus_connection_close_sync(daemon_bus, NULL, NULL);
+  g_object_unref(polkit_bus);
+  g_object_unref(daemon_bus);
+}
+
 static void
 call_locale_method(Fixture *fixture, GDBusConnection *daemon_bus,
                    PolkitFixture *polkit, const gchar *method,
@@ -1450,6 +1516,8 @@ main(int argc, char **argv)
              fixture_setup, test_polkit_cancellation, fixture_teardown);
   g_test_add("/polkit/cancellation-late-success", Fixture, GINT_TO_POINTER(TRUE),
              fixture_setup, test_polkit_cancellation, fixture_teardown);
+  g_test_add("/polkit/timeout-cancels-check", Fixture, NULL,
+             fixture_setup, test_polkit_timeout, fixture_teardown);
 
   return g_test_run();
 }

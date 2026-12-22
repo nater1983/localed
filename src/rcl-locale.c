@@ -911,11 +911,19 @@ typedef enum
   OP_SET_X11_KEYBOARD,
 } LocaleOp;
 
+/* Bound interactive and non-interactive PolicyKit requests alike. A timeout
+ * cancels the local call and sends CancelCheckAuthorization for its request. */
+#ifdef RCL_LOCALE_TESTING
+#define POLKIT_AUTH_TIMEOUT_SECONDS 2
+#else
+#define POLKIT_AUTH_TIMEOUT_SECONDS 60
+#endif
+
 typedef struct
 {
   RclLocaleDaemon        *daemon;       /* owned ref */
   GDBusMethodInvocation  *invocation;   /* owned ref; completed exactly once */
-  GCancellable           *cancellable;  /* owned ref to this daemon session */
+  GCancellable           *cancellable;  /* per-request cancellable */
   LocaleOp                op;
 
   gchar  **locale;        /* OP_SET_LOCALE / OP_UPDATE_LOCALE: owned GStrv */
@@ -933,6 +941,9 @@ typedef struct
   GDBusConnection *auth_connection;
   gchar *cancellation_id;
   gulong cancel_handler_id;
+  gulong session_cancel_handler_id;
+  guint timeout_id;
+  gboolean timed_out;
   gboolean counted;
 } AuthCtx;
 
@@ -978,10 +989,40 @@ on_auth_cancelled( GCancellable *cancellable, gpointer user_data )
 }
 
 static void
+auth_cancel_child(GCancellable *session_cancellable, gpointer user_data)
+{
+  g_cancellable_cancel(G_CANCELLABLE(user_data));
+}
+
+static gboolean
+auth_timeout_cb(gpointer user_data)
+{
+  AuthCtx *ctx = user_data;
+
+  ctx->timeout_id = 0;
+  ctx->timed_out = TRUE;
+  g_cancellable_cancel(ctx->cancellable);
+  return G_SOURCE_REMOVE;
+}
+
+static void
 auth_ctx_free( AuthCtx *ctx )
 {
   if( !ctx )
     return;
+
+  if (ctx->timeout_id)
+  {
+    g_source_remove(ctx->timeout_id);
+    ctx->timeout_id = 0;
+  }
+
+  if (ctx->session_cancel_handler_id && ctx->daemon->priv->auth_cancellable)
+  {
+    g_cancellable_disconnect(ctx->daemon->priv->auth_cancellable,
+                             ctx->session_cancel_handler_id);
+    ctx->session_cancel_handler_id = 0;
+  }
 
   if( ctx->cancellable && ctx->cancel_handler_id )
   {
@@ -1408,7 +1449,12 @@ on_check_done( GObject *source, GAsyncResult *res, gpointer user_data )
 
   if( !reply )
   {
-    if( g_cancellable_is_cancelled( ctx->cancellable ) )
+    if (ctx->timed_out)
+      g_dbus_method_invocation_return_dbus_error(
+        ctx->invocation,
+        "org.freedesktop.DBus.Error.Timeout",
+        "PolicyKit authorization request timed out");
+    else if( g_cancellable_is_cancelled( ctx->cancellable ) )
       g_dbus_method_invocation_return_dbus_error(
         ctx->invocation,
         "org.freedesktop.DBus.Error.Disconnected",
@@ -1503,14 +1549,29 @@ check_polkit_async( AuthCtx *ctx, const gchar *action_id, gboolean interactive )
     return;
   }
 
-  ctx->cancellable = g_object_ref( priv->auth_cancellable );
-  if( g_cancellable_is_cancelled( ctx->cancellable ) )
+  if( g_cancellable_is_cancelled( priv->auth_cancellable ) )
   {
     g_dbus_method_invocation_return_dbus_error(
       ctx->invocation,
       "org.freedesktop.DBus.Error.Disconnected",
       "Authorization was cancelled before it could be started" );
     auth_ctx_free( ctx );
+    return;
+  }
+
+  ctx->cancellable = g_cancellable_new();
+  ctx->session_cancel_handler_id =
+    g_cancellable_connect(priv->auth_cancellable,
+                          G_CALLBACK(auth_cancel_child),
+                          g_object_ref(ctx->cancellable),
+                          g_object_unref);
+  if (g_cancellable_is_cancelled(ctx->cancellable))
+  {
+    g_dbus_method_invocation_return_dbus_error(
+      ctx->invocation,
+      "org.freedesktop.DBus.Error.Disconnected",
+      "Authorization was cancelled before it could be started");
+    auth_ctx_free(ctx);
     return;
   }
 
@@ -1557,6 +1618,9 @@ check_polkit_async( AuthCtx *ctx, const gchar *action_id, gboolean interactive )
     ctx->cancellable,
     on_check_done,
     ctx );
+
+  ctx->timeout_id = g_timeout_add_seconds(POLKIT_AUTH_TIMEOUT_SECONDS,
+                                           auth_timeout_cb, ctx);
 
   cancel_data = g_new0( AuthCancelData, 1 );
   cancel_data->connection = g_object_ref( ctx->auth_connection );

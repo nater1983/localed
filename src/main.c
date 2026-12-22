@@ -81,6 +81,8 @@ typedef struct RclState
   gboolean    reconnecting;
   gboolean    exiting;
   guint       sync_id;
+  guint       sigint_id;
+  guint       sigterm_id;
   RclAccountsService *accounts_service;
 #if HAVE_GNOME_BACKEND || HAVE_PLASMA6_BACKEND
   RclBackend *backend;
@@ -105,6 +107,18 @@ rcl_state_free(RclState *state)
   {
     g_source_remove(state->reconnect_id);
     state->reconnect_id = 0;
+  }
+
+  if (state->sigint_id)
+  {
+    g_source_remove(state->sigint_id);
+    state->sigint_id = 0;
+  }
+
+  if (state->sigterm_id)
+  {
+    g_source_remove(state->sigterm_id);
+    state->sigterm_id = 0;
   }
 
 #if HAVE_GNOME_BACKEND || HAVE_PLASMA6_BACKEND
@@ -326,6 +340,7 @@ rcl_main_sigint_cb(gpointer user_data)
   LOG(state, "SIGINT received");
   g_warning("main loop quit requested by SIGINT");
   state->exiting = TRUE;
+  state->sigint_id = 0;
   g_main_loop_quit(state->loop);
   return G_SOURCE_REMOVE;
 }
@@ -337,6 +352,7 @@ rcl_main_sigterm_cb(gpointer user_data)
   LOG(state, "SIGTERM received");
   g_warning("main loop quit requested by SIGTERM");
   state->exiting = TRUE;
+  state->sigterm_id = 0;
   g_main_loop_quit(state->loop);
   return G_SOURCE_REMOVE;
 }
@@ -586,8 +602,8 @@ gint main(gint argc, gchar **argv)
                     NULL);
 
   /* signals */
-  g_unix_signal_add(SIGINT,  rcl_main_sigint_cb,  state);
-  g_unix_signal_add(SIGTERM, rcl_main_sigterm_cb, state);
+  state->sigint_id = g_unix_signal_add(SIGINT, rcl_main_sigint_cb, state);
+  state->sigterm_id = g_unix_signal_add(SIGTERM, rcl_main_sigterm_cb, state);
 
   /*
    * File monitoring.
@@ -676,6 +692,28 @@ gint main(gint argc, gchar **argv)
   g_main_loop_run(state->loop);
 
   /* ── Cleanup ───────────────────────────────────────────────────────────── */
+
+  /* Stop monitor delivery before freeing the state used by callbacks. */
+  if (locale_mon)
+  {
+    g_file_monitor_cancel(locale_mon);
+    g_signal_handlers_disconnect_by_data(locale_mon, state);
+  }
+  if (rc_keymap_mon)
+  {
+    g_file_monitor_cancel(rc_keymap_mon);
+    g_signal_handlers_disconnect_by_data(rc_keymap_mon, state);
+  }
+  if (toggle_mon)
+  {
+    g_file_monitor_cancel(toggle_mon);
+    g_signal_handlers_disconnect_by_data(toggle_mon, state);
+  }
+  if (x11_keyboard_mon)
+  {
+    g_file_monitor_cancel(x11_keyboard_mon);
+    g_signal_handlers_disconnect_by_data(x11_keyboard_mon, state);
+  }
 
   g_clear_object(&locale_mon);
   g_clear_object(&rc_keymap_mon);
