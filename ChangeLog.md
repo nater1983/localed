@@ -4,6 +4,18 @@ All notable changes to `localed` are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- Monitor `/etc/profile.d/lang.csh` alongside `lang.sh` so external C-shell
+  locale changes refresh the D-Bus Locale property.
+- Read literal `setenv KEY value` assignments from `lang.csh` when
+  `lang.sh` is absent. An existing `lang.sh` remains authoritative, including
+  when it contains only a subset of locale variables.
+
+### Tests
+- Verify C-shell fallback for LANG, LANGUAGE and all twelve LC_* categories,
+  precedence of an existing lang.sh, and fallback after lang.sh is removed.
+
+
 ### Security
 - Retire the active authorization session immediately when the system D-Bus
   connection closes or the daemon loses org.freedesktop.locale1 ownership,
