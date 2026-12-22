@@ -2,6 +2,22 @@
 
 All notable changes to `localed` are documented in this file.
 
+## [Unreleased]
+
+### Security
+- Backport bounded configuration reads from the 0.4.0 development branch:
+  accept only regular files, reject final-component symlinks, avoid blocking
+  on FIFOs and limit each snapshot to 1 MiB. Route locale and keyboard
+  property reads through the bounded text reader, rejecting embedded NUL
+  bytes. Reject nonregular staged-write destinations.
+- Preserve existing snapshot consistency, rollback, file permissions and
+  SetLocale/UpdateLocale semantics.
+
+### Tests
+- Backport special-file, oversized-file and embedded-NUL regression tests,
+  and use a deterministic test-only pathname replacement hook instead of
+  a FIFO to exercise the snapshot race.
+
 ## [0.3.3] - 2026-11-28
 
 Maintenance release separating user preferences from system defaults,

@@ -144,7 +144,7 @@ rcl_file_snapshot_take ( RclFileSnapshot *snapshot,
    * path-based stat after reading could describe a replacement inode if
    * another process atomically replaced the configuration file meanwhile.
    */
-  fd = open( path, O_RDONLY | O_CLOEXEC );
+  fd = open( path, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW );
   if( fd < 0 )
   {
     int saved_errno = errno;
@@ -155,7 +155,7 @@ rcl_file_snapshot_take ( RclFileSnapshot *snapshot,
        * Confirm that the path is still absent.  It may have been created
        * between the failed open() and this check.
        */
-      if( g_stat( path, &st ) == 0 )
+      if( g_lstat( path, &st ) == 0 )
       {
         g_set_error( error, G_IO_ERROR, G_IO_ERROR_BUSY,
                      _("file %s appeared while its snapshot was being opened"),
@@ -186,6 +186,19 @@ rcl_file_snapshot_take ( RclFileSnapshot *snapshot,
     goto out;
   }
 
+  if (!S_ISREG(st.st_mode))
+  {
+    g_set_error(error, G_IO_ERROR, G_IO_ERROR_INVALID_DATA,
+                "Configuration is not a regular file: %s", path);
+    goto out;
+  }
+  if (st.st_size < 0 || (guint64)st.st_size > RCL_CONFIG_MAX_BYTES)
+  {
+    g_set_error(error, G_IO_ERROR, G_IO_ERROR_INVALID_DATA,
+                "Configuration exceeds size limit: %s", path);
+    goto out;
+  }
+
   contents = g_string_sized_new( 0 );
   for( ;; )
   {
@@ -205,8 +218,20 @@ rcl_file_snapshot_take ( RclFileSnapshot *snapshot,
     if( n == 0 )
       break;
 
+    if ((gsize)n > RCL_CONFIG_MAX_BYTES - contents->len)
+    {
+      g_set_error(error, G_IO_ERROR, G_IO_ERROR_INVALID_DATA,
+                  "Configuration exceeds size limit: %s", path);
+      g_string_free(contents, TRUE);
+      goto out;
+    }
     g_string_append_len( contents, buffer, n );
   }
+
+#ifdef RCL_FILE_TRANSACTION_TESTING
+  if (test_ops.after_snapshot_read_fn)
+    test_ops.after_snapshot_read_fn(path);
+#endif
 
   /*
    * Verify that the pathname still resolves to the opened inode.  fstat()
@@ -216,7 +241,7 @@ rcl_file_snapshot_take ( RclFileSnapshot *snapshot,
   {
     GStatBuf path_after;
 
-    if( g_stat( path, &path_after ) != 0 )
+    if( g_lstat( path, &path_after ) != 0 )
     {
       int saved_errno = errno;
 
@@ -290,6 +315,37 @@ out:
     rcl_file_snapshot_clear( snapshot );
 
   return ok;
+}
+
+gboolean
+rcl_file_read_config(const gchar *path, gchar **contents,
+                     gsize *length, GError **error)
+{
+  RclFileSnapshot snapshot = {0};
+  *contents = NULL;
+  if (length)
+    *length = 0;
+  if (!rcl_file_snapshot_take(&snapshot, path, error))
+    return FALSE;
+  if (!snapshot.existed)
+  {
+    g_set_error(error, G_FILE_ERROR, G_FILE_ERROR_NOENT,
+                "Configuration does not exist: %s", path);
+    rcl_file_snapshot_clear(&snapshot);
+    return FALSE;
+  }
+  if (memchr(snapshot.contents, '\0', snapshot.length))
+  {
+    g_set_error(error, G_IO_ERROR, G_IO_ERROR_INVALID_DATA,
+                "Configuration contains embedded NUL: %s", path);
+    rcl_file_snapshot_clear(&snapshot);
+    return FALSE;
+  }
+  if (length)
+    *length = snapshot.length;
+  *contents = g_steal_pointer(&snapshot.contents);
+  rcl_file_snapshot_clear(&snapshot);
+  return TRUE;
 }
 
 gboolean

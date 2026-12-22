@@ -41,7 +41,7 @@ test_checked_temporary_close_failure ( Fixture *f, gconstpointer user_data )
   int fd;
   GError *error = NULL;
   RclFileTransactionTestOps ops = {
-    imkstemp, iclose, iwrite, ichown, ichmod, irename, iunlink
+    imkstemp, iclose, iwrite, ichown, ichmod, irename, iunlink, NULL
   };
 
   fd = g_mkstemp( tmp_path );
@@ -72,7 +72,7 @@ test_checked_temporary_close_cleanup_failure ( Fixture *f,
   GDir *directory;
   const gchar *name;
   RclFileTransactionTestOps ops = {
-    imkstemp, iclose, iwrite, ichown, ichmod, irename, iunlink
+    imkstemp, iclose, iwrite, ichown, ichmod, irename, iunlink, NULL
   };
 
   fd = g_mkstemp( tmp_path );
@@ -327,67 +327,66 @@ test_report_rollback_failure_preserves_both_errors (
   g_clear_error(&primary_error);
 }
 
-typedef struct
-{
-  const gchar *path;
-  RclFileSnapshot snapshot;
-  GError *error;
-  gboolean result;
-} SnapshotRace;
+static gchar *race_replacement;
 
-static gpointer
-snapshot_race_worker ( gpointer user_data )
+static void
+replace_after_read(const gchar *path)
 {
-  SnapshotRace *race = user_data;
-
-  race->result = rcl_file_snapshot_take( &race->snapshot,
-                                         race->path, &race->error );
-  return NULL;
+  g_assert_cmpint(g_rename(race_replacement, path), ==, 0);
 }
 
 static void
-test_snapshot_path_replacement ( Fixture *fixture, gconstpointer user_data )
+test_snapshot_path_replacement(Fixture *fixture, gconstpointer user_data)
 {
-  SnapshotRace race = { 0 };
-  gchar *replacement = g_build_filename( fixture->directory,
-                                         "replacement", NULL );
-  GThread *thread;
-  int writer_fd;
-  GError *error = NULL;
+  RclFileSnapshot snapshot = {0};
+  g_autoptr(GError) error = NULL;
+  g_autofree gchar *replacement = g_build_filename(fixture->directory,
+                                                   "replacement", NULL);
+  g_assert_true(g_file_set_contents(fixture->first, "original", -1, &error));
+  g_assert_no_error(error);
+  g_assert_true(g_file_set_contents(replacement, "replacement", -1, &error));
+  g_assert_no_error(error);
+  RclFileTransactionTestOps ops = { .after_snapshot_read_fn = replace_after_read };
+  race_replacement = replacement;
+  rcl_file_transaction_set_test_ops(&ops);
+  g_assert_false(rcl_file_snapshot_take(&snapshot, fixture->first, &error));
+  rcl_file_transaction_set_test_ops(NULL);
+  race_replacement = NULL;
+  g_assert_error(error, G_IO_ERROR, G_IO_ERROR_BUSY);
+  rcl_file_snapshot_clear(&snapshot);
+}
 
-  /*
-   * A FIFO lets the test hold the snapshot read open while replacing the
-   * pathname.  The snapshot thread opens the FIFO first; opening the writer
-   * synchronizes with that open, then the replacement occurs before EOF.
-   */
-  g_assert_cmpint( mkfifo( fixture->first, 0600 ), ==, 0 );
-  g_assert_true( g_file_set_contents( replacement, "replacement", -1,
-                                      &error ) );
-  g_assert_no_error( error );
+static void
+test_snapshot_reject_special_files(Fixture *fixture, gconstpointer user_data)
+{
+  RclFileSnapshot snapshot = {0};
+  g_autoptr(GError) error = NULL;
+  g_assert_cmpint(mkfifo(fixture->first, 0600), ==, 0);
+  g_assert_false(rcl_file_snapshot_take(&snapshot, fixture->first, &error));
+  g_assert_error(error, G_IO_ERROR, G_IO_ERROR_INVALID_DATA);
+  g_clear_error(&error);
+  g_assert_cmpint(g_unlink(fixture->first), ==, 0);
 
-  race.path = fixture->first;
-  thread = g_thread_new( "snapshot-path-race", snapshot_race_worker, &race );
+  g_assert_cmpint(symlink("/dev/null", fixture->first), ==, 0);
+  g_assert_false(rcl_file_snapshot_take(&snapshot, fixture->first, &error));
+  g_assert_nonnull(error);
+  g_clear_error(&error);
+  g_assert_cmpint(g_unlink(fixture->first), ==, 0);
 
-  writer_fd = open( fixture->first, O_WRONLY | O_CLOEXEC );
-  g_assert_cmpint( writer_fd, >=, 0 );
-  /*
-   * Keep the FIFO empty so its timestamps do not change.  The reader still
-   * blocks until this writer closes, allowing the path replacement to happen
-   * while the original inode remains open.
-   */
-  g_assert_cmpint( g_rename( replacement, fixture->first ), ==, 0 );
-  g_assert_cmpint( close( writer_fd ), ==, 0 );
-
-  g_thread_join( thread );
-
-  g_assert_false( race.result );
-  g_assert_error( race.error, G_IO_ERROR, G_IO_ERROR_BUSY );
-  g_assert_nonnull( strstr( race.error->message,
-                            "was replaced while its snapshot was being read" ) );
-
-  g_clear_error( &race.error );
-  rcl_file_snapshot_clear( &race.snapshot );
-  g_free( replacement );
+  int fd = g_open(fixture->first, O_WRONLY | O_CREAT | O_EXCL, 0600);
+  g_assert_cmpint(fd, >=, 0);
+  g_assert_cmpint(ftruncate(fd, RCL_CONFIG_MAX_BYTES + 1), ==, 0);
+  g_assert_cmpint(close(fd), ==, 0);
+  g_assert_false(rcl_file_snapshot_take(&snapshot, fixture->first, &error));
+  g_assert_error(error, G_IO_ERROR, G_IO_ERROR_INVALID_DATA);
+  g_clear_error(&error);
+  g_assert_true(g_file_set_contents(fixture->first, "x\0y", 3, &error));
+  g_assert_no_error(error);
+  g_autofree gchar *contents = NULL;
+  g_assert_false(rcl_file_read_config(fixture->first, &contents, NULL, &error));
+  g_assert_error(error, G_IO_ERROR, G_IO_ERROR_INVALID_DATA);
+  g_assert_null(contents);
+  rcl_file_snapshot_clear(&snapshot);
 }
 
 static void
@@ -412,7 +411,7 @@ test_checked_temporary_close_without_error_receiver (
   gchar *tmp_path = g_strdup_printf( "%s.XXXXXX", fixture->first );
   int fd;
   RclFileTransactionTestOps ops = {
-    imkstemp, iclose, iwrite, ichown, ichmod, irename, iunlink
+    imkstemp, iclose, iwrite, ichown, ichmod, irename, iunlink, NULL
   };
 
   fd = g_mkstemp( tmp_path );
@@ -440,7 +439,7 @@ test_checked_temporary_close_and_cleanup_without_error_receiver (
   gchar *tmp_path = g_strdup_printf( "%s.XXXXXX", fixture->first );
   int fd;
   RclFileTransactionTestOps ops = {
-    imkstemp, iclose, iwrite, ichown, ichmod, irename, iunlink
+    imkstemp, iclose, iwrite, ichown, ichmod, irename, iunlink, NULL
   };
 
   fd = g_mkstemp( tmp_path );
@@ -525,6 +524,8 @@ main ( int argc, char **argv )
               fixture_teardown );
   g_test_add( "/file-transaction/snapshot-read-error", Fixture, NULL,
               fixture_setup, test_snapshot_read_error, fixture_teardown );
+  g_test_add("/file-transaction/reject-special-files", Fixture, NULL,
+             fixture_setup, test_snapshot_reject_special_files, fixture_teardown);
   g_test_add( "/file-transaction/snapshot-path-replacement", Fixture, NULL,
               fixture_setup, test_snapshot_path_replacement, fixture_teardown );
   g_test_add( "/file-transaction/restore-rename-failure-cleans-temp", Fixture, NULL,

@@ -24,8 +24,16 @@ rcl_file_apply_mode_for_write( const gchar *temporary_path,
   GStatBuf st;
   mode_t mode;
 
-  if( g_stat( destination_path, &st ) == 0 )
+  if( g_lstat( destination_path, &st ) == 0 )
+  {
+    if (!S_ISREG(st.st_mode))
+    {
+      g_set_error(error, G_IO_ERROR, G_IO_ERROR_INVALID_DATA,
+                  "Configuration is not a regular file: %s", destination_path);
+      return FALSE;
+    }
     mode = st.st_mode & 07777;
+  }
   else if( errno == ENOENT )
     mode = default_mode;
   else

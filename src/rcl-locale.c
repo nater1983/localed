@@ -402,7 +402,7 @@ read_x11_keyboard_conf( const gchar *path,
   *out_variant = g_strdup( "" );
   *out_options = g_strdup( "" );
 
-  if( !g_file_get_contents( path, &contents, NULL, &error ) )
+  if( !rcl_file_read_config( path, &contents, NULL, &error ) )
   {
     /*
      * A missing Xorg snippet is a normal unconfigured state.  Other read
@@ -507,7 +507,7 @@ rcl_read_rc_keymap( const gchar *path )
   gchar  *result   = NULL;
   gsize   i;
 
-  if( !g_file_get_contents( path, &contents, NULL, NULL ) )
+  if( !rcl_file_read_config( path, &contents, NULL, NULL ) )
     return g_strdup( "" );
 
   lines = g_strsplit( contents, "\n", -1 );
@@ -608,7 +608,7 @@ rcl_read_rc_keymap_toggle( const gchar *path )
   gchar *contents = NULL;
   gchar *result;
 
-  if( !g_file_get_contents( path, &contents, NULL, NULL ) )
+  if( !rcl_file_read_config( path, &contents, NULL, NULL ) )
     return g_strdup( "" );
 
   result = g_strstrip( contents );  /* in-place, returns same pointer */
@@ -735,7 +735,7 @@ rcl_read_lang_sh(const gchar *path)
   g_auto(GStrv) lines = NULL;
   guint i;
 
-  if (!g_file_get_contents(path, &contents, NULL, NULL))
+  if (!rcl_file_read_config(path, &contents, NULL, NULL))
     return table;
 
   lines = g_strsplit(contents, "\n", -1);

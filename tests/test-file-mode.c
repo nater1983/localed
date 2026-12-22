@@ -5,6 +5,7 @@
 #include <glib.h>
 #include <glib/gstdio.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include "rcl-file-utils.h"
 
@@ -102,6 +103,24 @@ test_stat_error_is_fatal( Fixture *fixture, gconstpointer user_data )
   g_free( not_directory );
 }
 
+static void
+test_reject_special_destination(Fixture *fixture, gconstpointer user_data)
+{
+  g_autoptr(GError) error = NULL;
+  g_assert_true(g_file_set_contents(fixture->temporary, "new", -1, &error));
+  g_assert_no_error(error);
+  g_assert_cmpint(mkfifo(fixture->destination, 0600), ==, 0);
+  g_assert_false(rcl_file_apply_mode_for_write(fixture->temporary,
+                  fixture->destination, 0644, &error));
+  g_assert_error(error, G_IO_ERROR, G_IO_ERROR_INVALID_DATA);
+  g_clear_error(&error);
+  g_assert_cmpint(g_unlink(fixture->destination), ==, 0);
+  g_assert_cmpint(symlink("/dev/null", fixture->destination), ==, 0);
+  g_assert_false(rcl_file_apply_mode_for_write(fixture->temporary,
+                  fixture->destination, 0644, &error));
+  g_assert_error(error, G_IO_ERROR, G_IO_ERROR_INVALID_DATA);
+}
+
 int
 main( int argc, char **argv )
 {
@@ -119,6 +138,8 @@ main( int argc, char **argv )
               fixture_setup, test_new_file_default_mode, fixture_teardown );
   g_test_add( "/file-mode/new/default-0644", Fixture, GUINT_TO_POINTER(0644),
               fixture_setup, test_new_file_default_mode, fixture_teardown );
+  g_test_add("/file-mode/reject-special-destination", Fixture, NULL,
+             fixture_setup, test_reject_special_destination, fixture_teardown);
   g_test_add( "/file-mode/stat-error", Fixture, NULL,
               fixture_setup, test_stat_error_is_fatal, fixture_teardown );
 
