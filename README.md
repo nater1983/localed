@@ -105,9 +105,10 @@ For example, to explicitly select the default configuration:
 meson setup build -Ddesktop-backend=none
 ```
 
-Automated tests are disabled by default. Always give test builds isolated
-configuration paths: the tests exercise real file transactions and must
-not use the host's system locale or keyboard files.
+Automated tests are disabled by default. When `-Dtests=true` is enabled,
+Meson automatically redirects all managed locale and keyboard configuration
+paths into that build directory. Separate build directories are isolated;
+test builds never use the host's live Slackware configuration files.
 
 The following matrix builds and tests every supported backend with
 AddressSanitizer, LeakSanitizer and UndefinedBehaviorSanitizer. Run it
@@ -117,40 +118,36 @@ from the source directory on a development system with sanitizer support.
 (
   set -eu
   for backend in none gnome plasma6; do
-    testroot=$(mktemp -d "${TMPDIR:-/tmp}/localed-test-${backend}.XXXXXX")
-    build="$testroot/build"
+    build="build-test-$backend"
 
     meson setup "$build" \
       --buildtype=debug \
       -Db_sanitize=address,undefined \
       -Dtests=true \
-      -Ddesktop-backend="$backend" \
-      -Dlang_sh="$testroot/lang.sh" \
-      -Drc_keymap="$testroot/rc.keymap" \
-      -Dx11_keyboard_conf="$testroot/00-keyboard.conf"
+      -Ddesktop-backend="$backend"
 
     meson compile -C "$build"
     G_SLICE=always-malloc \
-    ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+    ASAN_OPTIONS=detect_leaks=1:halt_on_error=1:strict_string_checks=1 \
     UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
-      meson test -C "$build" --num-processes 1 --print-errorlogs
+      meson test -C "$build" --print-errorlogs
     printf 'Test logs: %s/meson-logs/testlog.txt\n' "$build"
   done
 )
 ```
 
 For a normal regression build, omit `-Db_sanitize=address,undefined`.
-The expected suite counts are five with no desktop backend, eight with
-GNOME, and seven with Plasma 6. Temporary test directories retain the
-logs for inspection. Never install a test build on the host.
+The current suites contain six tests with no desktop backend, nine with
+GNOME, and eight with Plasma 6. Never install a test build on the host.
 
-The 0.3.3 maintenance branch passed this 20-suite matrix on Slackware
-with GCC 16.2.0, GLib 2.90.1 and Meson 1.12.1. Live GNOME Wayland
-observation and logout/login testing with isolated configuration paths
-also passed. Subsequent live Plasma X11 testing verified console-launched
-session discovery, layout changes and snapshot deduplication, with unchanged
-system and isolated checksums in the initial switching test. The final
-post-backport sanitizer matrix at e9e6ead also passed all 20 suites.
+The 0.3.4 maintenance branch passed the complete 23-test Slackware matrix
+at commit `374cb90` with GCC 16.2.0, GLib 2.90.2 and Meson 1.12.1:
+GNOME 9/9, Plasma 6 8/8, and none 6/6. AddressSanitizer, leak detection
+and UndefinedBehaviorSanitizer were enabled for all three builds.
+GitHub Actions run
+[#274](https://github.com/nater1983/localed/actions/runs/51110243284)
+also passed all three backend jobs, including compilation, SlackBuild
+syntax validation, D-Bus reconnect/`--replace`, and sanitizer tests.
 Final live Plasma checks and package-upgrade validation remain pending.
 
 The SlackBuild runs tests using isolated paths and builds the production
