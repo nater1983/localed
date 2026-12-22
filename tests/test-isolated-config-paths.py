@@ -33,29 +33,7 @@ def main() -> int:
 
     for macro in macros:
         match = re.search(
-            rf'^#define\s+{re.escape(macro)}\s+"([^"]*)",
-            config,
-            re.MULTILINE,
-        )
-        if match is None:
-            print(f"missing {macro} in {config_path}", file=sys.stderr)
-            return 1
-
-        configured_path = Path(match.group(1)).resolve()
-        if configured_path.parent != expected_dir:
-            print(
-                f"{macro} escapes isolated test directory: {configured_path}",
-                file=sys.stderr,
-            )
-            return 1
-
-    print("all managed configuration paths are isolated under test-config")
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
-,
+            rf'^#define\s+{re.escape(macro)}\s+"([^"]*)"$',
             config,
             re.MULTILINE,
         )
