@@ -10,7 +10,17 @@ on:
 
 jobs:
   meson-asan:
+    name: Meson tests (${{ matrix.backend }})
     runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        backend:
+          - gnome
+          - plasma6
+          - none
+
     steps:
       - uses: actions/checkout@v4
 
@@ -31,12 +41,13 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/localed-test-config"
 
-      - name: Configure AddressSanitizer build
+      - name: Configure AddressSanitizer and UBSan build
         run: |
-          meson setup build-asan \
+          meson setup "build-${{ matrix.backend }}" \
             --buildtype=debug \
-            -Db_sanitize=address \
+            -Db_sanitize=address,undefined \
             -Dtests=true \
+            -Ddesktop-backend="${{ matrix.backend }}" \
             -Dlang_sh="$RUNNER_TEMP/localed-test-config/lang.sh" \
             -Drc_keymap="$RUNNER_TEMP/localed-test-config/rc.keymap" \
             -Dx11_keyboard_conf="$RUNNER_TEMP/localed-test-config/00-keyboard.conf"
@@ -45,16 +56,20 @@ jobs:
         run: bash -n localed.SlackBuild
 
       - name: Compile
-        run: meson compile -C build-asan
+        run: meson compile -C "build-${{ matrix.backend }}"
 
-      - name: Exercise D-Bus reconnect and --replace on a private bus
+      - name: Exercise D-Bus reconnect and --replace
         env:
           ASAN_OPTIONS: detect_leaks=1:halt_on_error=1:strict_string_checks=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
           G_SLICE: always-malloc
-        run: sh tests/test-slackware-dbus-restart.sh "$PWD/build-asan/src/localed"
+        run: |
+          sh tests/test-slackware-dbus-restart.sh \
+            "$PWD/build-${{ matrix.backend }}/src/localed"
 
       - name: Run tests with leak detection
         env:
           ASAN_OPTIONS: detect_leaks=1:halt_on_error=1:strict_string_checks=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
           G_SLICE: always-malloc
-        run: meson test -C build-asan --print-errorlogs
+        run: meson test -C "build-${{ matrix.backend }}" --print-errorlogs
