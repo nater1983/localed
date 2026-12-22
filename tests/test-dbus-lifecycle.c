@@ -578,7 +578,7 @@ test_locale_property_csh_fallback(Fixture *fixture, gconstpointer user_data)
 
   /* lang.sh takes precedence whenever present, even if it is partial. */
   g_assert_true(g_file_set_contents(RCL_LANG_SH_FILE,
-                                    "export LANG=fr_FR.UTF-8\\n", -1, NULL));
+                                    "export LANG=fr_FR.UTF-8\n", -1, NULL));
   rcl_daemon_sync_dbus_properties(RCL_LOCALE_DAEMON(daemon));
   call.client_done = FALSE;
   g_clear_error(&call.client_error);
