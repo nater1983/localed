@@ -774,7 +774,7 @@ rcl_read_lang_csh(const gchar *path)
   if (!rcl_file_read_config(path, &contents, NULL, NULL))
     return table;
 
-  lines = g_strsplit(contents, "\\n", -1);
+  lines = g_strsplit(contents, "\n", -1);
   for (i = 0; lines[i]; i++)
   {
     g_autofree gchar *key = rcl_locale_assignment_key(lines[i], TRUE);
