@@ -5,6 +5,23 @@ All notable changes to `localed` are documented in this file.
 ## [Unreleased]
 
 ### Security
+- Retire the active authorization session immediately when the system D-Bus
+  connection closes or the daemon loses org.freedesktop.locale1 ownership,
+  rather than leaving a reconnect-delay window in which an old authorization
+  could complete.
+- Reject successful PolicyKit replies when their daemon session was cancelled,
+  their original D-Bus connection has closed, or that connection is no longer
+  the daemon's active connection.
+- Track pending authorization callbacks and drain their local cancellation
+  completions during final shutdown before releasing daemon state.
+- Send best-effort PolicyKit cancellation without activating a stopped service
+  or retaining a second asynchronous completion callback.
+
+### Tests
+- Cover a late successful PolicyKit reply racing with daemon shutdown and
+  verify that it cannot write locale configuration.
+
+### Security
 - Backport bounded configuration reads from the 0.4.0 development branch:
   accept only regular files, reject final-component symlinks, avoid blocking
   on FIFOs and limit each snapshot to 1 MiB. Route locale and keyboard
