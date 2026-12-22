@@ -131,7 +131,7 @@ from the source directory on a development system with sanitizer support.
     ASAN_OPTIONS=detect_leaks=1:halt_on_error=1:strict_string_checks=1 \
     UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
       meson test -C "$build" --print-errorlogs
-    printf 'Test logs: %s/meson-logs/testlog.txt\\n' "$build"
+    printf 'Test logs: %s/meson-logs/testlog.txt\n' "$build"
   done
 )
 ```
@@ -145,7 +145,7 @@ at commit `374cb90` with GCC 16.2.0, GLib 2.90.2 and Meson 1.12.1:
 GNOME 9/9, Plasma 6 8/8, and none 6/6. AddressSanitizer, leak detection
 and UndefinedBehaviorSanitizer were enabled for all three builds.
 GitHub Actions run
-[\\#274](https://github.com/nater1983/localed/actions/runs/51110243284)
+[#274](https://github.com/nater1983/localed/actions/runs/51110243284)
 also passed all three backend jobs, including compilation, SlackBuild
 syntax validation, D-Bus reconnect/`--replace`, and sanitizer tests.
 Final live Plasma checks and package-upgrade validation remain pending.
