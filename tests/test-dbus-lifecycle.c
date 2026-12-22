@@ -1131,6 +1131,7 @@ test_polkit_timeout(Fixture *fixture, gconstpointer user_data)
   iterate_until(&polkit_fixture, polkit_check_condition, 5000);
   iterate_until(&polkit_fixture, polkit_cancel_condition, 5000);
 
+  g_assert_nonnull(polkit_fixture.client_error);
   remote_error = g_dbus_error_get_remote_error(polkit_fixture.client_error);
   g_assert_cmpstr(remote_error, ==, "org.freedesktop.DBus.Error.Timeout");
   g_assert_cmpstr(polkit_fixture.cancel_cancellation_id, ==,
