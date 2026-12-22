@@ -24,6 +24,7 @@ dbus_lifecycle_test = executable(
 test(
   'D-Bus lifecycle and resource cleanup',
   dbus_lifecycle_test,
+  is_parallel : false,
   timeout : 30,
   env : ['G_DEBUG=fatal-warnings', 'G_SLICE=always-malloc'],
 )
@@ -138,4 +139,11 @@ test(
   polkit_test_python,
   args : [files('test-polkit-policy.py'),
           meson.project_source_root(), meson.project_build_root()],
+)
+
+# Verify that test-enabled builds cannot point at the host's live settings.
+test(
+  'isolated test configuration paths',
+  polkit_test_python,
+  args : [files('test-isolated-config-paths.py'), meson.project_build_root()],
 )

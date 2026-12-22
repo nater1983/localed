@@ -14,6 +14,10 @@ All notable changes to `localed` are documented in this file.
 ### Tests
 - Verify C-shell fallback for LANG, LANGUAGE and all twelve LC_* categories,
   precedence of an existing lang.sh, and fallback after lang.sh is removed.
+- Force Meson test builds to use build-local locale and keyboard configuration
+  paths, preventing tests from touching the host's live Slackware settings.
+- Add a regression check for all managed test paths and serialize the D-Bus
+  lifecycle suite while it uses its shared per-build configuration fixtures.
 
 
 ### Security

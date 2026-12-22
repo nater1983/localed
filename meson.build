@@ -96,13 +96,28 @@ conf.set_quoted('SYSCONFDIR',      sysconfdir)
 #    /etc/locale.conf).  localed reads and writes this file directly.
 # rc_keymap:        path to Slackware's virtual console keyboard script.
 # x11_keyboard_conf: path to the Xorg input class keyboard config file.
-conf.set_quoted('PRIVILEGED_GROUP',     get_option('privileged-group'))
-conf.set_quoted('RCL_LANG_SH_FILE',     get_option('lang_sh'))
-conf.set_quoted('RCL_LANG_CSH_FILE', join_paths(import('fs').parent(get_option('lang_sh')), 'lang.csh'))
-conf.set_quoted('RCL_RC_KEYMAP_FILE',    get_option('rc_keymap'))
-conf.set_quoted('RCL_RC_KEYMAP_TOGGLE_FILE',
-                get_option('rc_keymap') + '.toggle')
-conf.set_quoted('RCL_X11_KEYBOARD_FILE', get_option('x11_keyboard_conf'))
+conf.set_quoted('PRIVILEGED_GROUP', get_option('privileged-group'))
+
+# Test-enabled builds must never read or modify the host's live Slackware
+# locale and keyboard configuration. Keep all test paths inside this build
+# directory; separate Meson build directories therefore remain independent.
+if get_option('tests')
+  test_config_dir = meson.current_build_dir()
+  lang_sh_path = join_paths(test_config_dir, 'lang.sh')
+  rc_keymap_path = join_paths(test_config_dir, 'rc.keymap')
+  x11_keyboard_conf_path = join_paths(test_config_dir, '00-keyboard.conf')
+else
+  lang_sh_path = get_option('lang_sh')
+  rc_keymap_path = get_option('rc_keymap')
+  x11_keyboard_conf_path = get_option('x11_keyboard_conf')
+endif
+
+conf.set_quoted('RCL_LANG_SH_FILE', lang_sh_path)
+conf.set_quoted('RCL_LANG_CSH_FILE',
+                join_paths(import('fs').parent(lang_sh_path), 'lang.csh'))
+conf.set_quoted('RCL_RC_KEYMAP_FILE', rc_keymap_path)
+conf.set_quoted('RCL_RC_KEYMAP_TOGGLE_FILE', rc_keymap_path + '.toggle')
+conf.set_quoted('RCL_X11_KEYBOARD_FILE', x11_keyboard_conf_path)
 
 desktop_backend = get_option('desktop-backend')
 conf.set10('HAVE_GNOME_BACKEND', desktop_backend == 'gnome')
@@ -139,9 +154,9 @@ subdir('po')
 subdir('man')
 
 summary({
-  'locale script' : get_option('lang_sh'),
-  'console keymap': get_option('rc_keymap'),
-  'X11 keyboard'  : get_option('x11_keyboard_conf'),
+  'locale script' : lang_sh_path,
+  'console keymap': rc_keymap_path,
+  'X11 keyboard'  : x11_keyboard_conf_path,
   'privileged group': get_option('privileged-group'),
   'desktop backend'  : desktop_backend,
 }, section : 'Configuration')

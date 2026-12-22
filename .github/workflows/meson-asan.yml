@@ -37,20 +37,13 @@ jobs:
             pkg-config \
             dbus-daemon
 
-      - name: Configure isolated test paths
-        run: |
-          mkdir -p "$RUNNER_TEMP/localed-test-config"
-
       - name: Configure AddressSanitizer and UBSan build
         run: |
           meson setup "build-${{ matrix.backend }}" \
             --buildtype=debug \
             -Db_sanitize=address,undefined \
             -Dtests=true \
-            -Ddesktop-backend="${{ matrix.backend }}" \
-            -Dlang_sh="$RUNNER_TEMP/localed-test-config/lang.sh" \
-            -Drc_keymap="$RUNNER_TEMP/localed-test-config/rc.keymap" \
-            -Dx11_keyboard_conf="$RUNNER_TEMP/localed-test-config/00-keyboard.conf"
+            -Ddesktop-backend="${{ matrix.backend }}"
 
       - name: Validate SlackBuild shell syntax
         run: bash -n localed.SlackBuild
