@@ -55,6 +55,7 @@ GType      rcl_daemon_get_type   ( void ) G_GNUC_CONST;
 RclDaemon *rcl_daemon_new        ( void );
 gboolean   rcl_daemon_startup    ( RclDaemon *daemon, GDBusConnection *connection );
 void       rcl_daemon_shutdown   ( RclDaemon *daemon );
+void       rcl_daemon_drain_authorizations ( RclDaemon *daemon );
 void       rcl_daemon_set_debug  ( RclDaemon *daemon, gboolean debug );
 
 /*---------------------------------------------------------------------------
