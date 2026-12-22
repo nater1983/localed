@@ -4,6 +4,15 @@ All notable changes to `localed` are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- Track SIGINT and SIGTERM source IDs and remove any remaining signal sources
+  before freeing daemon state, preventing signal callbacks from retaining a
+  dangling `RclState` pointer during shutdown.
+- Cancel locale, console-keymap, keymap-toggle, and Xorg file monitors and
+  disconnect their change callbacks before releasing monitor objects and
+  freeing daemon state.
+
+
 ### Security
 - Retire the active authorization session immediately when the system D-Bus
   connection closes or the daemon loses org.freedesktop.locale1 ownership,
