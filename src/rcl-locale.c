@@ -130,6 +130,7 @@ struct _RclLocaleDaemonPrivate
    * default exit-on-close behavior can terminate the daemon during bus loss.
    */
   GCancellable     *auth_cancellable;
+  guint             pending_authorizations; /* main context only */
 
   /* Cached property values.  Refreshed by rcl_daemon_sync_dbus_properties(). */
   gchar  **locale;                 /* GStrv, "KEY=value" entries, never NULL */
@@ -932,6 +933,7 @@ typedef struct
   GDBusConnection *auth_connection;
   gchar *cancellation_id;
   gulong cancel_handler_id;
+  gboolean counted;
 } AuthCtx;
 
 typedef struct
@@ -951,26 +953,6 @@ auth_cancel_data_free( gpointer user_data )
 }
 
 static void
-on_cancel_authorization_done( GObject *source,
-                              GAsyncResult *result,
-                              gpointer user_data )
-{
-  GError *error = NULL;
-  GVariant *reply;
-
-  reply = g_dbus_connection_call_finish( G_DBUS_CONNECTION(source),
-                                         result, &error );
-  if( reply )
-    g_variant_unref( reply );
-  else if( error )
-  {
-    g_debug( "PolicyKit cancellation request could not be delivered: %s",
-             error->message );
-    g_clear_error( &error );
-  }
-}
-
-static void
 on_auth_cancelled( GCancellable *cancellable, gpointer user_data )
 {
   AuthCancelData *data = user_data;
@@ -987,11 +969,11 @@ on_auth_cancelled( GCancellable *cancellable, gpointer user_data )
     "org.freedesktop.PolicyKit1.Authority",
     "CancelCheckAuthorization",
     g_variant_new( "(s)", data->cancellation_id ),
-    NULL, /* CancelCheckAuthorization has no output arguments. */
-    G_DBUS_CALL_FLAGS_NONE,
+    NULL,
+    G_DBUS_CALL_FLAGS_NO_AUTO_START,
     -1,
     NULL,
-    on_cancel_authorization_done,
+    NULL,
     NULL );
 }
 
@@ -1005,6 +987,12 @@ auth_ctx_free( AuthCtx *ctx )
   {
     g_cancellable_disconnect( ctx->cancellable, ctx->cancel_handler_id );
     ctx->cancel_handler_id = 0;
+  }
+
+  if (ctx->counted)
+  {
+    g_assert(ctx->daemon->priv->pending_authorizations > 0);
+    ctx->daemon->priv->pending_authorizations--;
   }
 
   g_clear_object( &ctx->auth_connection );
@@ -1441,7 +1429,9 @@ on_check_done( GObject *source, GAsyncResult *res, gpointer user_data )
    * Cancellation can race with a successful PolicyKit reply. Check the
    * daemon-session cancellable before performing any privileged file update.
    */
-  if( g_cancellable_is_cancelled( ctx->cancellable ) )
+  if( g_cancellable_is_cancelled( ctx->cancellable ) ||
+      g_dbus_connection_is_closed(ctx->auth_connection) ||
+      ctx->daemon->priv->connection != ctx->auth_connection )
   {
     g_dbus_method_invocation_return_dbus_error(
       ctx->invocation,
@@ -1502,7 +1492,8 @@ check_polkit_async( AuthCtx *ctx, const gchar *action_id, gboolean interactive )
   const gchar *sender;
   guint flags;
 
-  if( !priv->connection || g_dbus_connection_is_closed(priv->connection) )
+  if( !priv->connection || !priv->auth_cancellable ||
+      g_dbus_connection_is_closed(priv->connection) )
   {
     g_dbus_method_invocation_return_dbus_error(
       ctx->invocation,
@@ -1533,6 +1524,8 @@ check_polkit_async( AuthCtx *ctx, const gchar *action_id, gboolean interactive )
 
   flags = interactive ? 1u : 0u; /* AllowUserInteraction */
 
+  priv->pending_authorizations++;
+  ctx->counted = TRUE;
   ctx->auth_connection = g_object_ref( priv->connection );
   ctx->cancellation_id = g_uuid_string_random();
 
@@ -2372,7 +2365,19 @@ rcl_daemon_shutdown( RclDaemon *daemon )
   if( priv->auth_cancellable )
     g_cancellable_cancel( priv->auth_cancellable );
   g_clear_object( &priv->auth_cancellable );
+}
 
+/* Called after shutdown on the same main context that dispatched
+ * CheckAuthorization. Local cancellation completes pending GDBus calls
+ * without waiting for a remote PolicyKit response. */
+void
+rcl_daemon_drain_authorizations(RclDaemon *daemon)
+{
+  RclLocaleDaemonPrivate *priv = RCL_LOCALE_DAEMON(daemon)->priv;
+
+  g_return_if_fail(priv->connection == NULL && priv->auth_cancellable == NULL);
+  while (priv->pending_authorizations > 0)
+    g_main_context_iteration(g_main_context_get_thread_default(), TRUE);
 }
 
 void
