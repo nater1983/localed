@@ -760,26 +760,68 @@ rcl_read_lang_sh(const gchar *path)
   return table;
 }
 
-/* Build the canonical "KEY=value" GStrv for the Locale property from
-   whatever known LANG/LANGUAGE/LC_xxx keys are present in RCL_LANG_SH_FILE. */
-static gchar **
-read_locale_strv( void )
+/* Read C-shell literal setenv assignments using the same validation
+ * and canonical variable allowlist as the Bourne-shell reader. */
+static GHashTable *
+rcl_read_lang_csh(const gchar *path)
 {
-  GHashTable *pairs = rcl_read_lang_sh( RCL_LANG_SH_FILE );
-  GPtrArray  *arr   = g_ptr_array_new();
-  guint       i;
+  GHashTable *table = g_hash_table_new_full(g_str_hash, g_str_equal,
+                                             g_free, g_free);
+  g_autofree gchar *contents = NULL;
+  g_auto(GStrv) lines = NULL;
+  guint i;
 
-  for( i = 0; locale_variable_names[i] != NULL; i++ )
+  if (!rcl_file_read_config(path, &contents, NULL, NULL))
+    return table;
+
+  lines = g_strsplit(contents, "\\n", -1);
+  for (i = 0; lines[i]; i++)
   {
-    const gchar *val = g_hash_table_lookup( pairs, locale_variable_names[i] );
-    if( val && val[0] != '\0' )
-      g_ptr_array_add( arr, g_strdup_printf( "%s=%s", locale_variable_names[i], val ) );
+    g_autofree gchar *key = rcl_locale_assignment_key(lines[i], TRUE);
+    gchar *value;
+
+    if (!key || !rcl_locale_variable_is_known(key))
+      continue;
+
+    value = rcl_locale_assignment_value(lines[i], key, TRUE, NULL);
+    if (!value)
+    {
+      g_warning("rcl_read_lang_csh: skipping unsafe value for %s", key);
+      continue;
+    }
+
+    g_hash_table_replace(table, g_steal_pointer(&key), value);
+  }
+  return table;
+}
+
+/* Build the canonical "KEY=value" GStrv for Locale. lang.sh remains
+ * authoritative whenever it exists; lang.csh is a read-only fallback for
+ * installations where the Bourne-shell profile fragment is absent. */
+static gchar **
+read_locale_strv(void)
+{
+  GHashTable *pairs;
+  GPtrArray *arr = g_ptr_array_new();
+  guint i;
+  struct stat st;
+
+  if (g_lstat(RCL_LANG_SH_FILE, &st) == 0 ||
+      (errno != ENOENT && errno != ENOTDIR))
+    pairs = rcl_read_lang_sh(RCL_LANG_SH_FILE);
+  else
+    pairs = rcl_read_lang_csh(RCL_LANG_CSH_FILE);
+
+  for (i = 0; locale_variable_names[i] != NULL; i++)
+  {
+    const gchar *val = g_hash_table_lookup(pairs, locale_variable_names[i]);
+    if (val && val[0] != '\0')
+      g_ptr_array_add(arr, g_strdup_printf("%s=%s", locale_variable_names[i], val));
   }
 
-  g_ptr_array_add( arr, NULL );
-  g_hash_table_unref( pairs );
-
-  return (gchar **) g_ptr_array_free( arr, FALSE );
+  g_ptr_array_add(arr, NULL);
+  g_hash_table_unref(pairs);
+  return (gchar **) g_ptr_array_free(arr, FALSE);
 }
 
 static gboolean
