@@ -102,11 +102,7 @@ conf.set_quoted('PRIVILEGED_GROUP', get_option('privileged-group'))
 # locale and keyboard configuration. Keep all test paths inside this build
 # directory; separate Meson build directories therefore remain independent.
 if get_option('tests')
-  test_config_dir = join_paths(meson.current_build_dir(), 'test-config')
-  configure_file(
-    input  : 'tests/test-config/.keep',
-    output : 'test-config/.keep',
-  )
+  test_config_dir = meson.current_build_dir()
   lang_sh_path = join_paths(test_config_dir, 'lang.sh')
   rc_keymap_path = join_paths(test_config_dir, 'rc.keymap')
   x11_keyboard_conf_path = join_paths(test_config_dir, '00-keyboard.conf')
