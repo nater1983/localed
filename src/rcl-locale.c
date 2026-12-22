@@ -913,7 +913,11 @@ typedef enum
 
 /* Bound interactive and non-interactive PolicyKit requests alike. A timeout
  * cancels the local call and sends CancelCheckAuthorization for its request. */
+#ifdef RCL_LOCALE_TESTING
+#define POLKIT_AUTH_TIMEOUT_SECONDS 2
+#else
 #define POLKIT_AUTH_TIMEOUT_SECONDS 60
+#endif
 
 typedef struct
 {
