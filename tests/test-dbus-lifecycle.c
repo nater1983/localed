@@ -505,6 +505,127 @@ polkit_fixture_free(PolkitFixture *fixture)
 }
 
 static void
+test_locale_property_csh_fallback(Fixture *fixture, gconstpointer user_data)
+{
+  static const gchar *const expected[] = {
+    "LANG=en_US.UTF-8",
+    "LANGUAGE=en_US:en",
+    "LC_CTYPE=C.UTF-8",
+    "LC_NUMERIC=C",
+    "LC_TIME=en_GB.UTF-8",
+    "LC_COLLATE=C",
+    "LC_MONETARY=en_GB.UTF-8",
+    "LC_MESSAGES=en_US.UTF-8",
+    "LC_PAPER=letter",
+    "LC_NAME=en_US.UTF-8",
+    "LC_ADDRESS=en_US.UTF-8",
+    "LC_TELEPHONE=en_US.UTF-8",
+    "LC_MEASUREMENT=metric",
+    "LC_IDENTIFICATION=en_US.UTF-8",
+    NULL
+  };
+  const gchar *csh_contents =
+    "setenv LANG en_US.UTF-8\n"
+    "setenv LANGUAGE en_US:en\n"
+    "setenv LC_CTYPE C.UTF-8\n"
+    "setenv LC_NUMERIC C\n"
+    "setenv LC_TIME en_GB.UTF-8\n"
+    "setenv LC_COLLATE C\n"
+    "setenv LC_MONETARY en_GB.UTF-8\n"
+    "setenv LC_MESSAGES en_US.UTF-8\n"
+    "setenv LC_PAPER letter\n"
+    "setenv LC_NAME en_US.UTF-8\n"
+    "setenv LC_ADDRESS en_US.UTF-8\n"
+    "setenv LC_TELEPHONE en_US.UTF-8\n"
+    "setenv LC_MEASUREMENT metric\n"
+    "setenv LC_IDENTIFICATION en_US.UTF-8\n";
+  GDBusConnection *daemon_bus;
+  RclDaemon *daemon;
+  PolkitFixture call = { 0 };
+  GVariant *boxed = NULL;
+  guint i;
+
+  g_assert_cmpstr(RCL_LANG_SH_FILE, !=, "/etc/profile.d/lang.sh");
+  g_assert_cmpstr(RCL_LANG_CSH_FILE, !=, "/etc/profile.d/lang.csh");
+  g_assert_cmpstr(RCL_LANG_SH_FILE, !=, RCL_LANG_CSH_FILE);
+
+  /* An absent lang.sh selects lang.csh, including every supported variable. */
+  g_unlink(RCL_LANG_SH_FILE);
+  g_assert_true(g_file_set_contents(RCL_LANG_CSH_FILE, csh_contents, -1, NULL));
+
+  daemon_bus = connect_test_bus(fixture->address);
+  daemon = rcl_daemon_new();
+  g_assert_true(rcl_daemon_startup(daemon, daemon_bus));
+
+  g_dbus_connection_call(
+    fixture->client, g_dbus_connection_get_unique_name(daemon_bus),
+    "/org/freedesktop/locale1", "org.freedesktop.DBus.Properties", "Get",
+    g_variant_new("(ss)", "org.freedesktop.locale1", "Locale"),
+    G_VARIANT_TYPE("(v)"), G_DBUS_CALL_FLAGS_NONE, 3000, NULL,
+    polkit_client_call_done, &call);
+  iterate_until(&call, polkit_condition, 5000);
+  g_assert_no_error(call.client_error);
+  g_assert_nonnull(call.client_reply);
+  g_variant_get(call.client_reply, "(v)", &boxed);
+  g_assert_true(g_variant_is_of_type(boxed, G_VARIANT_TYPE("as")));
+  g_assert_cmpuint(g_variant_n_children(boxed), ==, 14);
+  for (i = 0; expected[i]; i++)
+  {
+    g_autoptr(GVariant) child = g_variant_get_child_value(boxed, i);
+    g_assert_cmpstr(g_variant_get_string(child, NULL), ==, expected[i]);
+  }
+  g_clear_pointer(&boxed, g_variant_unref);
+
+  /* lang.sh takes precedence whenever present, even if it is partial. */
+  g_assert_true(g_file_set_contents(RCL_LANG_SH_FILE,
+                                    "export LANG=fr_FR.UTF-8\n", -1, NULL));
+  rcl_daemon_sync_dbus_properties(RCL_LOCALE_DAEMON(daemon));
+  call.client_done = FALSE;
+  g_clear_error(&call.client_error);
+  g_clear_pointer(&call.client_reply, g_variant_unref);
+  g_dbus_connection_call(
+    fixture->client, g_dbus_connection_get_unique_name(daemon_bus),
+    "/org/freedesktop/locale1", "org.freedesktop.DBus.Properties", "Get",
+    g_variant_new("(ss)", "org.freedesktop.locale1", "Locale"),
+    G_VARIANT_TYPE("(v)"), G_DBUS_CALL_FLAGS_NONE, 3000, NULL,
+    polkit_client_call_done, &call);
+  iterate_until(&call, polkit_condition, 5000);
+  g_assert_no_error(call.client_error);
+  g_variant_get(call.client_reply, "(v)", &boxed);
+  g_assert_cmpuint(g_variant_n_children(boxed), ==, 1);
+  {
+    g_autoptr(GVariant) child = g_variant_get_child_value(boxed, 0);
+    g_assert_cmpstr(g_variant_get_string(child, NULL), ==, "LANG=fr_FR.UTF-8");
+  }
+  g_clear_pointer(&boxed, g_variant_unref);
+
+  /* Removing lang.sh switches back to the C-shell fallback on refresh. */
+  g_assert_cmpint(g_unlink(RCL_LANG_SH_FILE), ==, 0);
+  rcl_daemon_sync_dbus_properties(RCL_LOCALE_DAEMON(daemon));
+  call.client_done = FALSE;
+  g_clear_error(&call.client_error);
+  g_clear_pointer(&call.client_reply, g_variant_unref);
+  g_dbus_connection_call(
+    fixture->client, g_dbus_connection_get_unique_name(daemon_bus),
+    "/org/freedesktop/locale1", "org.freedesktop.DBus.Properties", "Get",
+    g_variant_new("(ss)", "org.freedesktop.locale1", "Locale"),
+    G_VARIANT_TYPE("(v)"), G_DBUS_CALL_FLAGS_NONE, 3000, NULL,
+    polkit_client_call_done, &call);
+  iterate_until(&call, polkit_condition, 5000);
+  g_assert_no_error(call.client_error);
+  g_variant_get(call.client_reply, "(v)", &boxed);
+  g_assert_cmpuint(g_variant_n_children(boxed), ==, 14);
+  g_clear_pointer(&boxed, g_variant_unref);
+
+  polkit_fixture_free(&call);
+  rcl_daemon_shutdown(daemon);
+  g_object_unref(daemon);
+  g_dbus_connection_close_sync(daemon_bus, NULL, NULL);
+  g_object_unref(daemon_bus);
+  g_assert_cmpint(g_unlink(RCL_LANG_CSH_FILE), ==, 0);
+}
+
+static void
 test_invalid_x11_keyboard_rejected_before_polkit(Fixture *fixture,
                                                   gconstpointer user_data)
 {
@@ -1495,6 +1616,8 @@ main(int argc, char **argv)
 
   g_test_add("/dbus/partial-locale-update", Fixture, NULL,
              fixture_setup, test_partial_locale_update, fixture_teardown);
+  g_test_add("/dbus/locale-property-csh-fallback", Fixture, NULL,
+             fixture_setup, test_locale_property_csh_fallback, fixture_teardown);
 
   g_test_add("/dbus/accounts-language-observation", Fixture, NULL,
              fixture_setup, test_accounts_language_observation, fixture_teardown);
