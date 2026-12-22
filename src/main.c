@@ -92,6 +92,9 @@ typedef struct RclState
 static void
 rcl_state_free(RclState *state)
 {
+  state->exiting = TRUE;
+  rcl_daemon_shutdown(state->daemon);
+
   if (state->sync_id)
   {
     g_source_remove(state->sync_id);
@@ -121,9 +124,11 @@ rcl_state_free(RclState *state)
                                 state->bus_closed_id);
     state->bus_closed_id = 0;
   }
-  g_clear_object(&state->bus_connection);
 
-  rcl_daemon_shutdown(state->daemon);
+  /* All callbacks that could start work are disconnected. Drain cancelled
+   * authorization completions before releasing daemon state. */
+  rcl_daemon_drain_authorizations(state->daemon);
+  g_clear_object(&state->bus_connection);
   g_clear_object(&state->daemon);
   g_clear_pointer(&state->loop, g_main_loop_unref);
   g_free(state);
@@ -161,6 +166,10 @@ rcl_schedule_reconnect(RclState *state, const gchar *reason)
 
   if (state->reconnect_id)
     return;
+
+  /* Retire the authorization session immediately, not after the reconnect
+   * delay. A replaced instance must not commit pending writes. */
+  rcl_daemon_shutdown(state->daemon);
 
   g_warning("%s; scheduling reconnect in %d ms",
             reason, RECONNECT_DELAY_MS);
