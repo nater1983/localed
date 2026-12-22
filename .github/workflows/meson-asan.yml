@@ -43,8 +43,7 @@ jobs:
             --buildtype=debug \
             -Db_sanitize=address,undefined \
             -Dtests=true \
-            -Ddesktop-backend="${{ matrix.backend }}" \
-
+            -Ddesktop-backend="${{ matrix.backend }}"
 
       - name: Validate SlackBuild shell syntax
         run: bash -n localed.SlackBuild
