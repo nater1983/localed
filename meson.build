@@ -158,9 +158,9 @@ subdir('po')
 subdir('man')
 
 summary({
-  'locale script' : get_option('lang_sh'),
-  'console keymap': get_option('rc_keymap'),
-  'X11 keyboard'  : get_option('x11_keyboard_conf'),
+  'locale script' : lang_sh_path,
+  'console keymap': rc_keymap_path,
+  'X11 keyboard'  : x11_keyboard_conf_path,
   'privileged group': get_option('privileged-group'),
   'desktop backend'  : desktop_backend,
 }, section : 'Configuration')
