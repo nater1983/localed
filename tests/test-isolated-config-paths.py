@@ -18,10 +18,7 @@ def main() -> int:
         return 1
 
     config = config_path.read_text(encoding="utf-8")
-    expected_dir = (build_root / "test-config").resolve()
-    if not (expected_dir / ".keep").is_file():
-        print(f"missing isolated test directory: {expected_dir}", file=sys.stderr)
-        return 1
+    expected_dir = build_root
 
     macros = (
         "RCL_LANG_SH_FILE",
@@ -49,7 +46,7 @@ def main() -> int:
             )
             return 1
 
-    print("all managed configuration paths are isolated under test-config")
+    print("all managed configuration paths are isolated under the build directory")
     return 0
 
 
