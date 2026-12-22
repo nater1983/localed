@@ -104,8 +104,8 @@ conf.set_quoted('PRIVILEGED_GROUP', get_option('privileged-group'))
 if get_option('tests')
   test_config_dir = join_paths(meson.current_build_dir(), 'test-config')
   configure_file(
-    output  : 'test-config/.keep',
-    content : '# Isolated configuration paths for localed tests.\n',
+    input  : 'tests/test-config/.keep',
+    output : 'test-config/.keep',
   )
   lang_sh_path = join_paths(test_config_dir, 'lang.sh')
   rc_keymap_path = join_paths(test_config_dir, 'rc.keymap')
