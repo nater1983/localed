@@ -4,6 +4,8 @@ All notable changes to `localed` are documented in this file.
 
 ## [Unreleased]
 
+## [0.3.4] - 2026-12-22
+
 ### Changed
 - Monitor `/etc/profile.d/lang.csh` alongside `lang.sh` so external C-shell
   locale changes refresh the D-Bus Locale property.
