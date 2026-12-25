@@ -2,6 +2,8 @@ name: Meson tests and memory checks
 
 on:
   push:
+    tags:
+      - "0.4.rc"
     branches:
       - "0.3.0"
       - "0.4.0"
