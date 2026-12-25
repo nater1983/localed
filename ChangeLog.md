@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.4.rc] - Release candidate preparation
+## [0.4.rc] - 2026-12-25
 
 ### Release candidate preparation
 - Prepare the completed 0.4 beta feature set for the 0.4 release-candidate validation cycle. No new runtime behavior is introduced by this changelog update.
