@@ -1,6 +1,6 @@
 # localed
 
-> **Release target: `0.4.rc`** — release-candidate preparation on the `0.4.0` development branch. The candidate is not published until validation is complete and the annotated `0.4.rc` tag is created.
+> **Release candidate: `0.4.rc1`** — follow-up candidate for the `0.4.0` release on the `0.4.0` development branch. The previously published `0.4.rc` candidate was superseded by this documentation and package-metadata correction. No runtime behavior changes are included.
 
 A lightweight implementation of the `org.freedesktop.locale1` D-Bus service
 (`localed`) for Slackware and other non-systemd Linux distributions. It

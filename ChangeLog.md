@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.4.rc1] - 2026-12-25
+
+### Release candidate correction
+- Correct the release-status wording in the README and changelog so packaged documentation accurately describes the published release candidate.
+- Update the project and Slackware package version to `0.4.rc1`.
+- No daemon, native client, D-Bus, Polkit, or desktop-companion runtime source changes are included.
+- The `0.4.rc` CI checks completed successfully. The Slackware package was built and inspected: the daemon, native client, D-Bus integration, Polkit policy and rules, and keyboard model map are present; no systemd or journald paths were found.
+- The packaged documentation exposed stale release-status statements, which are corrected in this candidate.
+- `sbopkglint` was unavailable on the packaging host, so that optional lint check was not run. This is not a package-build failure.
+- Run the full CI suite against the exact `0.4.rc1` commit and repeat the package build and inspection before the final release decision.
+
 ## [0.4.rc] - 2026-12-25
 
 ### Release candidate preparation
@@ -8,8 +19,8 @@
 - Carry forward the native GLib/GIO `localectl` client, including locale management, console keymap operations, XKB configuration and enumeration, typed D-Bus requests, and secure list paging.
 - Carry forward the extracted optional desktop companion architecture; desktop integration remains separate from the core daemon and does not add desktop or systemd dependencies to it.
 - Retain the beta's security and lifecycle work: bounded configuration reads, regular-file and symlink checks, authorization cancellation and shutdown cleanup, D-Bus ownership handling, and idle termination.
-- Keep the recorded 0.4.beta validation results as historical baseline only. Re-run the complete normal and ASan/UBSan suites, Slackware package build and installation checks, and live D-Bus/Polkit smoke tests against the exact release-candidate commit before publishing the annotated `0.4.rc` tag.
-- Verify release metadata and packaged file contents against the final candidate before tagging; this entry does not claim that RC validation or publication has completed.
+- The `0.4.rc` CI suite completed successfully, including compilation, SlackBuild shell syntax, private D-Bus reconnect and replacement checks, ASan/UBSan tests with leak detection, and staged native client installation. The Slackware package was built and its contents inspected. The packaged README and changelog were subsequently found to contain stale publication-status wording; see `0.4.rc1`.
+- The `0.4.rc` tag and prerelease were published. The package inspection confirmed the expected core files and no systemd or journald paths.
 
 All notable changes to `localed` are documented in this file.
 
