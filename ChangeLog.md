@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.4.rc] - Release candidate preparation
 
 ### Release candidate preparation
 - Prepare the completed 0.4 beta feature set for the 0.4 release-candidate validation cycle. No new runtime behavior is introduced by this changelog update.
@@ -8,7 +8,7 @@
 - Carry forward the native GLib/GIO `localectl` client, including locale management, console keymap operations, XKB configuration and enumeration, typed D-Bus requests, and secure list paging.
 - Carry forward the extracted optional desktop companion architecture; desktop integration remains separate from the core daemon and does not add desktop or systemd dependencies to it.
 - Retain the beta's security and lifecycle work: bounded configuration reads, regular-file and symlink checks, authorization cancellation and shutdown cleanup, D-Bus ownership handling, and idle termination.
-- Keep the recorded 0.4.beta validation results as historical baseline only. Re-run the complete normal and ASan/UBSan suites, Slackware package build and installation checks, and live D-Bus/Polkit smoke tests against the exact release-candidate commit before publishing an `0.4.rc` tag.
+- Keep the recorded 0.4.beta validation results as historical baseline only. Re-run the complete normal and ASan/UBSan suites, Slackware package build and installation checks, and live D-Bus/Polkit smoke tests against the exact release-candidate commit before publishing the annotated `0.4.rc` tag.
 - Verify release metadata and packaged file contents against the final candidate before tagging; this entry does not claim that RC validation or publication has completed.
 
 All notable changes to `localed` are documented in this file.
